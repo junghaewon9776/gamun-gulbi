@@ -531,6 +531,7 @@ label{display:block;font-size:10px;color:#999;margin-bottom:3px}
 <script src="docprint.js?v=20261118c"></script>
 <script src="vend.js?v=20261123k2"></script>
 <script src="price.js?v=20261130p1"></script>
+<script src="bizord.js?v=20261204b1"></script>
 <script src="ez.js?v=20261124a2"></script>
 <script>
 // 🖱 숫자 칸 위에서 휠 굴려도 숫자 안 바뀌게 (화면만 내려가요) — 시스템 전체
@@ -1703,6 +1704,8 @@ function mkTabs(){
   if(ME && ME.r!=="kid" && typeof dTodo==="function") cats.push({id:"todo",label:"📅 할 일",items:[{k:"todo",l:"해야 할 일"}]});
   // ── 🍳 레시피 (김장·호떡 … 수량 → 재료 양·비용 자동 · 일정·달력 · 인쇄) ──
   if(ME && ME.r!=="kid" && typeof dKjMat==="function") cats.push({id:"kimjang",label:"🍳 레시피",items:[{k:"kjMat",l:"재료·비용"},{k:"kjCal",l:"일정·달력"}]});
+  // ── 📦 업체 주문 (업체·상품 고르기 → 업체별로 쌓임 → 롯데 와꾸 → 송장 → 업체별 돌려주기·정산) ──
+  if(ME && ME.r!=="kid" && typeof dBoList==="function") cats.push({id:"bizord",label:"📦 업체 주문",items:[{k:"boList",l:"업체 주문"}]});
   // ── 💲 단가표 (우리 기본 + 업체마다 이름·포장·단가) ──
   if(ME && ME.r!=="kid" && typeof dPrList==="function") cats.push({id:"price",label:"💲 단가표",items:[{k:"prList",l:"업체별 단가표"}]});
   // ── 🔥 소방 (소방계획서 해마다 고치고 인쇄) ──
@@ -6279,6 +6282,7 @@ function _drawInner(){
   else if(CTAB=="ezUp")el.innerHTML=dEzUp();
   else if(CTAB=="frPlan")el.innerHTML=dFrPlan();
   else if(CTAB=="prList")el.innerHTML=dPrList();
+  else if(CTAB=="boList")el.innerHTML=dBoList();
   else if(CTAB=="todo")el.innerHTML=dTodo();
   else if(CTAB=="kjMat")el.innerHTML=dKjMat();
   else if(CTAB=="kjCal")el.innerHTML=dKjCal();
