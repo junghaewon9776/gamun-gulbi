@@ -1,6 +1,7 @@
 // ════════ 📦 업체 주문 — 업체 고르기 → 그 업체 상품 고르기 → 받는 사람(문자 붙여넣기) → 업체별로 쌓임 → 롯데 와꾸 하나로 → 송장 붙이기 → 업체별로 돌려주기 ════════
 //   /main/BizOrdCat = { cfg:{snm 보내는분, stel, saddr, kind 냉동굴비칸 기본값, cour 택배사}, cust:{cid:{nm, tel, note, ord, items:{ik:{nm 상품명, cost 업체에 줄 단가, sale 판매가, kind, ord}}}} }
 //   /bizOrd/{YYYY-MM-DD}/{oid} = { cid, cnm, ik, inm, qty, cost, sale, nm 받는분, tel, tel2, addr, msg, inv 송장, at, by }   ← 매일 쌓여서 /main 밖 (로그인 때 통째로 안 받게)
+//   업체마다 ship: "us"(우리가 모아서 롯데로) | "them"(업체가 직접 보냄 → 주문 넘기고 송장 받아 넣기), cour: 그 업체 택배사 · 주문마다 cour(송장 붙인 택배사)
 //   업체에 줄 돈 = cost × qty · 판매 금액 = sale × qty · 남는 돈 = 판매 − 줄 돈
 //   ⚠ 공개 코드 — 업체·손님 이름·전화·주소·금액은 DB에만
 var BO = { C: null, loading: false, day: "", D: {}, dLoading: {}, cid: "", ik: "", qty: 1, pre: null, view: "day", ym: "", M: null };
@@ -32,6 +33,10 @@ function _boMoney(s, big){ var f = big ? 15 : 13;
   return '<span style="font-size:' + f + 'px">줄 돈 <b style="color:#b45309">' + _boW(s.cost) + '</b> · 판매 <b style="color:#1d4ed8">' + _boW(s.sale) + '</b> · 남는 돈 <b style="color:' + (s.gain < 0 ? "#dc2626" : "#15803d") + '">' + _boW(s.gain) + '</b></span>'; }
 
 // ── 문자 붙여넣기 → 받는 사람 나누기 ──
+var BO_COURS = ["롯데택배", "CJ대한통운", "한진택배", "우체국택배", "로젠택배", "경동택배", "대신택배", "일양로지스", "합동택배", "직접배송"];
+function _boShip(c){ return ((_boCust()[c] || {}).ship) === "them" ? "them" : "us"; }
+function _boCour(c){ var C = _boCust()[c] || {}; return C.ship === "them" ? (C.cour || "롯데택배") : (_boCfg().cour || "롯데택배"); }
+function _boOCour(o){ return o.cour || _boCour(o.cid); }
 var BO_TEL = /(?:\+?82[\s-]?)?0?1[016789][\s.-]?\d{3,4}[\s.-]?\d{4}|0\d{1,2}[\s.-]\d{3,4}[\s.-]\d{4}/;
 function _boTel(s){ var d = String(s).replace(/\D/g, ""); if(/^82/.test(d)) d = "0" + d.slice(2); if(d.length === 11) return d.slice(0, 3) + "-" + d.slice(3, 7) + "-" + d.slice(7); if(d.length === 10) return d.slice(0, 3) + "-" + d.slice(3, 6) + "-" + d.slice(6); return s.trim(); }
 function _boIsAddr(t){ return t.length >= 8 && /\d/.test(t) && /(특별시|광역시|자치시|자치도|[가-힣]도\s|[가-힣]시\s|[가-힣]군\s|[가-힣]구\s|로\s?\d|길\s?\d|읍\s|면\s|동\s|\d+호)/.test(t + " "); }
@@ -89,7 +94,7 @@ function dBoList(){
   if(!ks.length) return h + '<div class="card mut" style="text-align:center;padding:18px">' + BO.day + ' 주문이 아직 없어요</div>';
   var all = ks.map(function(k){ return O[k]; }), S = _boSum(all), noInv = all.filter(function(o){ return !o.inv; }).length;
   h += '<div class="card" style="margin-bottom:10px;border:2px solid #1d4ed8"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><b style="font-size:16px">' + BO.day.slice(5).replace("-", "/") + ' 전체 ' + S.n + '건</b>' + _boMoney(S, 1)
-    + '<span style="flex:1"></span>' + _boB("#7c2d12", "📦 롯데 와꾸 만들기 (" + S.n + "건)", "boWaku()") + (can ? _boB("#047857", "📥 송장 파일 올리기", "document.getElementById('boInvF').click()") : '')
+    + '<span style="flex:1"></span>' + _boB("#7c2d12", "📦 롯데 와꾸 만들기 (" + all.filter(function(o){ return _boShip(o.cid) === "us"; }).length + "건)", "boWaku()") + (can ? _boB("#047857", "📥 송장 파일 올리기", "document.getElementById('boInvF').click()") : '')
     + '<input type="file" id="boInvF" accept=".xlsx,.xls,.csv" style="display:none" onchange="boInvFile(this)"></div>'
     + '<div class="mut" style="font-size:12px;margin-top:4px">' + (noInv ? "송장 아직 없는 주문 " + noInv + "건 · 롯데에서 뽑은 송장 파일을 올리면 이름·전화로 저절로 붙어요" : "✅ 송장 다 붙었어요 — 업체마다 📤 파일 · 💬 문자로 돌려주세요") + '</div></div>';
   // 업체별
@@ -97,11 +102,11 @@ function dBoList(){
   Object.keys(G).sort(function(a, b){ return String(O[G[a][0]].cnm || "").localeCompare(String(O[G[b][0]].cnm || "")); }).forEach(function(c){
     var L = G[c].map(function(k){ return O[k]; }), s = _boSum(L), nm = (C[c] || {}).nm || O[G[c][0]].cnm || "";
     h += '<div class="card" style="margin-bottom:10px;padding:0;overflow:hidden"><div style="background:#dbeafe;padding:8px 10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><b style="font-size:16px">🏢 ' + esc(nm) + ' · ' + s.n + '건</b>' + _boMoney(s)
-      + '<span style="flex:1"></span>' + _boB("#1d4ed8", "📤 이 업체 파일", "boCustFile('" + c + "')", "padding:4px 10px;font-size:13px") + _boB("#0f766e", "💬 송장 문자", "boCustSms('" + c + "')", "padding:4px 10px;font-size:13px") + '</div>';
+      + '<span style="flex:1"></span>' + (_boShip(c) === "them" ? '<span style="font-size:12px;font-weight:800;color:#7c3aed">🚚 업체가 직접 보냄 · ' + esc(_boCour(c)) + '</span>' : '') + (can ? _boB("#047857", "🚚 송장 넣기", "boInvEdit('" + c + "')", "padding:4px 10px;font-size:13px") : '') + _boB("#1d4ed8", _boShip(c) === "them" && L.some(function(o){ return !o.inv; }) ? "📤 주문 넘기기 파일" : "📤 이 업체 파일", "boCustFile('" + c + "')", "padding:4px 10px;font-size:13px") + _boB("#0f766e", "💬 송장 문자", "boCustSms('" + c + "')", "padding:4px 10px;font-size:13px") + '</div>';
     if(mob){
       h += G[c].map(function(k){ var o = O[k], q = _boN(o.qty) || 1;
         return '<div style="padding:8px 10px;border-bottom:1px solid #f1f5f9"><div style="display:flex;gap:6px;align-items:center"><b style="font-size:15px;flex:1">' + esc(o.nm || "(이름 없음)") + ' <span style="font-weight:400;font-size:13px">' + esc(o.tel || "") + '</span></b>' + (can ? _boB("#475569", "✏", "boOrdEdit('" + k + "')", "padding:2px 7px;font-size:12px") : '') + '</div>'
-          + '<div style="font-size:12.5px;color:#334155">' + esc(o.addr || "") + '</div><div style="font-size:13px;margin-top:2px"><b>' + esc(o.inm || "") + (q > 1 ? " ×" + q : "") + '</b> · 줄 ' + _boW(_boN(o.cost) * q) + ' · 판매 ' + _boW(_boN(o.sale) * q) + (o.inv ? ' · <b style="color:#15803d">🚚 ' + esc(o.inv) + '</b>' : ' · <span style="color:#dc2626">송장 없음</span>') + '</div></div>'; }).join("");
+          + '<div style="font-size:12.5px;color:#334155">' + esc(o.addr || "") + '</div><div style="font-size:13px;margin-top:2px"><b>' + esc(o.inm || "") + (q > 1 ? " ×" + q : "") + '</b> · 줄 ' + _boW(_boN(o.cost) * q) + ' · 판매 ' + _boW(_boN(o.sale) * q) + (o.inv ? ' · <b style="color:#15803d">🚚 ' + esc(_boOCour(o)) + ' ' + esc(o.inv) + '</b>' : ' · <span style="color:#dc2626">송장 없음</span>') + '</div></div>'; }).join("");
     } else {
       var th = function(t, a){ return '<th style="padding:6px 8px;background:#eff6ff;font-size:12.5px;white-space:nowrap;text-align:' + (a || "left") + '">' + t + '</th>'; };
       var td = function(v, a, ex){ return '<td style="padding:5px 8px;border-top:1px solid #f1f5f9;text-align:' + (a || "left") + ';' + (ex || "") + '">' + v + '</td>'; };
@@ -109,7 +114,7 @@ function dBoList(){
       G[c].forEach(function(k){ var o = O[k], q = _boN(o.qty) || 1;
         h += '<tr>' + td('<b>' + esc(o.nm || "") + '</b>') + td(esc(o.tel || "") + (o.tel2 ? '<div style="font-size:11.5px;color:#64748b">' + esc(o.tel2) + '</div>' : ''), "", "white-space:nowrap") + td(esc(o.addr || "") + (o.msg ? '<div style="font-size:11.5px;color:#64748b">💬 ' + esc(o.msg) + '</div>' : ''), "", "font-size:12.5px")
           + td('<b>' + esc(o.inm || "") + '</b>') + td(q, "right") + td(_boW(_boN(o.cost) * q), "right", "color:#b45309") + td(_boW(_boN(o.sale) * q), "right", "color:#1d4ed8")
-          + td(o.inv ? '<b style="color:#15803d">' + esc(o.inv) + '</b>' : '<span style="color:#dc2626;font-size:12px">없음</span>', "", "white-space:nowrap") + (can ? td(_boB("#475569", "✏", "boOrdEdit('" + k + "')", "padding:2px 8px;font-size:12px")) : '') + '</tr>'; });
+          + td(o.inv ? '<span style="font-size:11.5px;color:#475569">' + esc(_boOCour(o)) + '</span> <b style="color:#15803d">' + esc(o.inv) + '</b>' : '<span style="color:#dc2626;font-size:12px">없음</span>', "", "white-space:nowrap") + (can ? td(_boB("#475569", "✏", "boOrdEdit('" + k + "')", "padding:2px 8px;font-size:12px")) : '') + '</tr>'; });
       h += '</tbody></table></div>';
     }
     h += '</div>';
@@ -191,6 +196,8 @@ function boCustEdit(c){
   var row = function(k, it){ return '<tr data-ik="' + (k || "") + '"><td style="padding:2px">' + inp("boI_nm", it.nm, "예: 장어 초벌 2kg", "100%") + '</td><td style="padding:2px">' + inp("boI_c", it.cost, "줄 단가", "92px", 1) + '</td><td style="padding:2px">' + inp("boI_s", it.sale, "판매가", "92px", 1) + '</td></tr>'; };
   var h = '<h3 style="margin:0 0 8px">' + (c ? "🏢 업체 고치기" : "+ 업체") + '</h3>';
   h += '<div style="display:flex;gap:6px"><label style="flex:1;font-size:13px;font-weight:700">업체 이름<input id="boC_nm" value="' + esc(C.nm || "") + '" style="width:100%;padding:7px;font-size:15px;border:1px solid #cbd5e1;border-radius:7px;box-sizing:border-box"></label><label style="flex:1;font-size:13px;font-weight:700">전화 (송장 문자 받을 번호)<input id="boC_tel" value="' + esc(C.tel || "") + '" style="width:100%;padding:7px;font-size:15px;border:1px solid #cbd5e1;border-radius:7px;box-sizing:border-box"></label></div>';
+  h += '<div style="display:flex;gap:6px;margin-top:6px"><label style="flex:1;font-size:13px;font-weight:700">누가 보내나요<select id="boC_ship" style="width:100%;padding:7px;font-size:15px;border:1px solid #cbd5e1;border-radius:7px"><option value="us"' + (C.ship !== "them" ? " selected" : "") + '>우리가 모아서 보냄 (롯데 와꾸에 같이)</option><option value="them"' + (C.ship === "them" ? " selected" : "") + '>업체가 직접 보냄 (주문 넘기고 송장 받음)</option></select></label>'
+    + '<label style="width:150px;font-size:13px;font-weight:700">업체 택배사<select id="boC_cour" style="width:100%;padding:7px;font-size:15px;border:1px solid #cbd5e1;border-radius:7px">' + BO_COURS.map(function(x){ return '<option' + ((C.cour || "롯데택배") === x ? " selected" : "") + '>' + x + '</option>'; }).join("") + '</select></label></div>';
   h += '<label style="display:block;font-size:13px;font-weight:700;margin:6px 0">메모<input id="boC_note" value="' + esc(C.note || "") + '" style="width:100%;padding:7px;font-size:15px;border:1px solid #cbd5e1;border-radius:7px;box-sizing:border-box"></label>';
   h += '<div style="font-size:13px;font-weight:700;margin:6px 0 2px">상품 <span class="mut" style="font-weight:400">— 이름을 비우면 그 상품은 지워져요 (이미 넣은 주문은 그대로)</span></div><table style="width:100%;border-collapse:collapse" id="boItBox"><thead><tr style="font-size:12px;color:#475569"><th style="text-align:left">상품 이름</th><th>업체에 줄 단가</th><th>판매가</th></tr></thead><tbody>'
     + ks.map(function(k){ return row(k, I[k]); }).join("") + row("", {}) + row("", {}) + row("", {}) + '</tbody></table>';
@@ -202,7 +209,7 @@ function boCustSave(c){
   var C = _boCust(), old = c ? C[c] || {} : {}, items = {}, ord = 0;
   Array.prototype.forEach.call(document.querySelectorAll("#boItBox tbody tr"), function(tr){ var q = function(cl){ var e = tr.querySelector("." + cl); return e ? String(e.value || "").trim() : ""; };
     var n = q("boI_nm"); if(!n) return; ord++; var k = tr.getAttribute("data-ik") || _boRef("cust").push().key; items[k] = Object.assign({}, (old.items || {})[k] || {}, { nm: n, cost: _boN(q("boI_c")), sale: _boN(q("boI_s")), ord: ord }); });
-  var o = Object.assign({}, old, { nm: nm, tel: g("boC_tel"), note: g("boC_note"), items: items });
+  var o = Object.assign({}, old, { nm: nm, tel: g("boC_tel"), note: g("boC_note"), items: items, ship: g("boC_ship") === "them" ? "them" : "us", cour: g("boC_cour") || "롯데택배" });
   if(!c){ var mx = 0; Object.keys(C).forEach(function(x){ mx = Math.max(mx, _boN(C[x].ord)); }); o.ord = mx + 1; }
   var id = c || _boRef("cust").push().key;
   _boRef("cust/" + id).set(o).then(function(){ BO.C.cust = BO.C.cust || {}; BO.C.cust[id] = o; BO.cid = id; closePopup(); toast("💾 " + nm); draw(); }).catch(function(e){ toast("저장 실패: " + e.message, true); });
@@ -228,7 +235,7 @@ function _boXl(aoa, cols, file, sheet){
   var wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, sheet || "Sheet1"); XLSX.writeFile(wb, file.replace(/[\\\/:*?"<>|]/g, "_"));
 }
 function boWaku(){
-  var O = BO.D[BO.day] || {}, ks = _boOrdKs(O), F = _boCfg(); if(!ks.length) return;
+  var O = BO.D[BO.day] || {}, F = _boCfg(), ks = _boOrdKs(O).filter(function(k){ return _boShip(O[k].cid) === "us"; }); if(!ks.length) return toast("우리가 보내는 주문이 없어요 (업체가 직접 보내는 것만 있어요)", true);
   if(!F.snm && !confirm("보내는 분이 비어 있어요 (⚙ 보내는 분). 그래도 만들까요?")) return;
   var aoa = [BO_WAKU.slice()];
   ks.forEach(function(k){ var o = O[k], q = _boN(o.qty) || 1;
@@ -247,32 +254,64 @@ function boInvFile(inp){
         var fi = function(re){ for(var j = 0; j < r.length; j++) if(re.test(r[j])) return j; return -1; };
         var iv = fi(/운송장|송장번호/); if(iv >= 0){ hi = i; col = { inv: iv, ord: fi(/주문번호/), nm: fi(/^(받는분|수하인|수취인|수령인|받는사람)(명|성명)?$/), tel: fi(/^(받는분|수하인|수취인|수령인)?(전화|핸드폰|휴대폰|연락처)/) }; } }
       if(hi < 0) return toast("송장번호 칸을 못 찾았어요", true);
-      var O = BO.D[BO.day] || {}, ks = _boOrdKs(O), up = {}, n = 0, miss = 0, used = {};
+      var O = BO.D[BO.day] || {}, ks = _boOrdKs(O).filter(function(k){ return _boShip(O[k].cid) === "us"; }), up = {}, n = 0, miss = 0, used = {}, cr = _boCfg().cour || "롯데택배";
       var key4 = function(t){ var d = String(t || "").replace(/\D/g, ""); return d.slice(-4); };
       R.slice(hi + 1).forEach(function(r){ var inv = String(r[col.inv] || "").replace(/\s/g, ""); if(!/\d{8,}/.test(inv)) return;
         var on = col.ord >= 0 ? String(r[col.ord] || "") : "", nm = col.nm >= 0 ? String(r[col.nm] || "").trim() : "", t4 = col.tel >= 0 ? key4(r[col.tel]) : "", hit = "";
         if(on){ var m = on.match(/BO\d{6}-(.{6})$/); if(m) hit = ks.filter(function(k){ return k.slice(-6) === m[1]; })[0] || ""; }   // ① 주문번호
         if(!hit && nm && t4) hit = ks.filter(function(k){ return !used[k] && O[k].nm === nm && (key4(O[k].tel) === t4 || key4(O[k].tel2) === t4); })[0] || "";   // ② 이름+전화 끝4
         if(!hit && nm){ var c = ks.filter(function(k){ return !used[k] && O[k].nm === nm; }); if(c.length === 1) hit = c[0]; }   // ③ 이름이 딱 하나
-        if(hit){ used[hit] = 1; up[hit + "/inv"] = inv; n++; } else miss++; });
+        if(hit){ used[hit] = 1; up[hit + "/inv"] = inv; up[hit + "/cour"] = cr; n++; } else miss++; });
       if(!n) return toast("맞는 주문을 못 찾았어요 (날짜 " + BO.day + " 맞나요?)", true);
-      _boDRef(BO.day).update(up).then(function(){ Object.keys(up).forEach(function(p){ O[p.split("/")[0]].inv = up[p]; }); toast("🚚 송장 " + n + "건 붙였어요" + (miss ? " · 못 맞춘 줄 " + miss + "개" : "")); draw(); })
+      _boDRef(BO.day).update(up).then(function(){ Object.keys(up).forEach(function(p){ var a = p.split("/"); O[a[0]][a[1]] = up[p]; }); toast("🚚 송장 " + n + "건 붙였어요" + (miss ? " · 못 맞춘 줄 " + miss + "개" : "")); draw(); })
         .catch(function(e){ toast("저장 실패: " + e.message, true); });
     } catch(e){ toast("파일 읽기 실패: " + e.message, true); }
   };
   rd.readAsArrayBuffer(f);
 }
+// ── 🚚 업체별 송장 넣기 (업체마다 따로 · 택배사도 따로) ──
+function boInvEdit(c){
+  var O = BO.D[BO.day] || {}, ks = _boOrdKs(O).filter(function(k){ return O[k].cid === c; }), C = _boCust()[c] || {}, dc = _boCour(c);
+  var h = '<h3 style="margin:0 0 6px">🚚 ' + esc(C.nm || "") + ' 송장 넣기 <span class="mut" style="font-size:12.5px;font-weight:400">' + BO.day + ' · ' + ks.length + '건</span></h3>';
+  h += '<div class="mut" style="font-size:12.5px;margin-bottom:6px">업체가 보내 준 송장을 칸마다 넣거나, 아래에 「이름 송장번호」 줄을 붙여넣고 「채우기」 · 이 업체 주문에만 붙어요</div>';
+  h += '<div style="display:flex;gap:6px;align-items:center;margin-bottom:6px"><span style="font-size:13px;font-weight:700">택배사</span><select id="boIv_c" style="padding:6px;font-size:14px;border:1px solid #cbd5e1;border-radius:6px">' + BO_COURS.map(function(x){ return '<option' + (x === dc ? " selected" : "") + '>' + x + '</option>'; }).join("") + '</select><span class="mut" style="font-size:12px">줄마다 다르면 줄에서 고르세요</span></div>';
+  h += '<div style="max-height:46vh;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:13.5px"><tbody>' + ks.map(function(k){ var o = O[k];
+    return '<tr data-k="' + k + '" style="border-bottom:1px solid #f1f5f9"><td style="padding:4px"><b>' + esc(o.nm || "") + '</b><div style="font-size:11.5px;color:#64748b">' + esc(o.tel || "") + ' · ' + esc(o.inm || "") + '</div></td>'
+      + '<td style="padding:4px"><select class="boIv_rc" style="padding:5px;font-size:13px;max-width:110px"><option value="">(위 택배사)</option>' + BO_COURS.map(function(x){ return '<option' + (o.cour === x && o.cour !== dc ? " selected" : "") + '>' + x + '</option>'; }).join("") + '</select></td>'
+      + '<td style="padding:4px"><input class="boIv_n" value="' + esc(o.inv || "") + '" inputmode="numeric" placeholder="송장번호" style="width:140px;padding:6px;font-size:14px;border:1px solid #cbd5e1;border-radius:6px"></td></tr>'; }).join("") + '</tbody></table></div>';
+  h += '<textarea id="boIv_t" rows="3" placeholder="붙여넣기 예)&#10;홍길동 123456789012&#10;김철수 010-1234-5678 223456789012" style="width:100%;margin-top:6px;padding:7px;font-size:13.5px;border:1px solid #cbd5e1;border-radius:7px;box-sizing:border-box"></textarea>';
+  h += '<div style="display:flex;justify-content:space-between;gap:6px;margin-top:6px">' + _boB("#1d4ed8", "📋 채우기", "boInvFill('" + c + "')") + '<span style="display:flex;gap:6px">' + _boB("#475569", "취소", "closePopup()") + _boB("#16a34a", "💾 저장", "boInvSave('" + c + "')", "padding:8px 20px") + '</span></div>';
+  openPopup(h, 560);
+}
+function boInvFill(c){
+  var O = BO.D[BO.day] || {}, t = (document.getElementById("boIv_t") || {}).value || "", rows = Array.prototype.slice.call(document.querySelectorAll("#popBody tr[data-k]")), n = 0, used = {};
+  var lines = t.split(/\n/).map(function(l){ return l.trim(); }).filter(Boolean), nums = [];
+  lines.forEach(function(l){ var m = l.replace(BO_TEL, " ").match(/\d[\d-]{8,}\d/); if(!m) return; var inv = m[0].replace(/-/g, ""), nm = (l.match(/[가-힣]{2,5}/) || [""])[0], tm = l.match(BO_TEL), t4 = tm ? tm[0].replace(/\D/g, "").slice(-4) : "";
+    var tr = rows.filter(function(r){ var o = O[r.getAttribute("data-k")]; return !used[r.getAttribute("data-k")] && nm && o.nm === nm && (!t4 || String(o.tel || "").replace(/\D/g, "").slice(-4) === t4 || String(o.tel2 || "").replace(/\D/g, "").slice(-4) === t4); });
+    if(tr.length >= 1 && (tr.length === 1 || t4)){ used[tr[0].getAttribute("data-k")] = 1; tr[0].querySelector(".boIv_n").value = inv; n++; } else nums.push(inv); });
+  // 이름 없이 번호만 → 비어 있는 칸에 위에서부터 (개수가 딱 맞을 때만)
+  var empty = rows.filter(function(r){ return !used[r.getAttribute("data-k")] && !r.querySelector(".boIv_n").value; });
+  if(nums.length && nums.length === empty.length){ empty.forEach(function(r, i){ r.querySelector(".boIv_n").value = nums[i]; }); n += nums.length; nums = []; }
+  toast(n ? "📋 " + n + "칸 채웠어요" + (nums.length ? " · 못 맞춘 번호 " + nums.length + "개" : "") + " — 확인하고 저장" : "맞는 이름을 못 찾았어요", !n);
+}
+function boInvSave(c){
+  var O = BO.D[BO.day] || {}, dc = (document.getElementById("boIv_c") || {}).value || _boCour(c), up = {}, n = 0;
+  Array.prototype.forEach.call(document.querySelectorAll("#popBody tr[data-k]"), function(r){ var k = r.getAttribute("data-k"), v = String(r.querySelector(".boIv_n").value || "").replace(/[\s-]/g, ""), rc = r.querySelector(".boIv_rc").value || dc;
+    if(v === String(O[k].inv || "") && (!v || rc === _boOCour(O[k]))) return; up[k + "/inv"] = v || null; up[k + "/cour"] = v ? rc : null; if(v) n++; });
+  if(!Object.keys(up).length){ closePopup(); return; }
+  _boDRef(BO.day).update(up).then(function(){ Object.keys(up).forEach(function(p){ var a = p.split("/"); if(up[p] === null) delete O[a[0]][a[1]]; else O[a[0]][a[1]] = up[p]; }); closePopup(); toast("🚚 송장 " + n + "건 저장"); draw(); }).catch(function(e){ toast("저장 실패: " + e.message, true); });
+}
 function _boCustList(c, O){ O = O || BO.D[BO.day] || {}; return _boOrdKs(O).filter(function(k){ return O[k].cid === c; }).map(function(k){ return O[k]; }); }
 function boCustFile(c){
   var L = _boCustList(c), C = _boCust()[c] || {}, nm = C.nm || (L[0] || {}).cnm || "", cour = _boCfg().cour || "롯데택배"; if(!L.length) return;
   var aoa = [["받는분", "전화", "주소", "상품", "수량", "단가", "금액", "택배사", "송장번호", "배송 메모"]];
-  L.forEach(function(o){ var q = _boN(o.qty) || 1; aoa.push([o.nm || "", o.tel || "", o.addr || "", o.inm || "", q, _boN(o.cost), _boN(o.cost) * q, o.inv ? cour : "", o.inv || "", o.msg || ""]); });
+  L.forEach(function(o){ var q = _boN(o.qty) || 1; aoa.push([o.nm || "", o.tel || "", o.addr || "", o.inm || "", q, _boN(o.cost), _boN(o.cost) * q, o.inv ? _boOCour(o) : "", o.inv || "", o.msg || ""]); });
   var s = _boSum(L); aoa.push(["합계", "", "", "", s.q, "", s.cost, "", "", ""]);
   _boXl(aoa, [10, 15, 50, 18, 6, 10, 12, 10, 16, 16], nm + "_송장_" + BO.day.replace(/-/g, "") + ".xlsx", "송장");
 }
 function boCustSms(c){
   var L = _boCustList(c), C = _boCust()[c] || {}, nm = C.nm || (L[0] || {}).cnm || "", cour = _boCfg().cour || "롯데택배"; if(!L.length) return;
-  var t = "[" + (_boCfg().snm || "가문굴비") + "] " + nm + "님 " + (+BO.day.slice(5, 7)) + "/" + (+BO.day.slice(8, 10)) + " 주문 송장입니다\n" + L.map(function(o){ var q = _boN(o.qty) || 1; return "- " + (o.nm || "") + " " + (o.inm || "") + (q > 1 ? " ×" + q : "") + " : " + (o.inv ? cour + " " + o.inv : "송장 준비중"); }).join("\n");
+  var t = "[" + (_boCfg().snm || "가문굴비") + "] " + nm + "님 " + (+BO.day.slice(5, 7)) + "/" + (+BO.day.slice(8, 10)) + " 주문 송장입니다\n" + L.map(function(o){ var q = _boN(o.qty) || 1; return "- " + (o.nm || "") + " " + (o.inm || "") + (q > 1 ? " ×" + q : "") + " : " + (o.inv ? _boOCour(o) + " " + o.inv : "송장 준비중"); }).join("\n");
   var h = '<h3 style="margin:0 0 6px">💬 ' + esc(nm) + ' 송장 문자</h3><div class="mut" style="font-size:12.5px;margin-bottom:6px">받는 번호: <b>' + esc(C.tel || "(업체 전화 없음 — ⚙ 업체에서 넣어 주세요)") + '</b> · 복사해서 문자·카톡으로 보내세요</div>'
     + '<textarea id="boSmsT" rows="' + Math.min(14, L.length + 3) + '" style="width:100%;padding:8px;font-size:14px;border:1px solid #cbd5e1;border-radius:7px;box-sizing:border-box">' + esc(t) + '</textarea>'
     + '<div style="display:flex;justify-content:flex-end;gap:6px;margin-top:6px">' + _boB("#475569", "닫기", "closePopup()") + _boB("#0f766e", "📋 복사", "boCopy()", "padding:8px 18px") + '</div>';
@@ -308,7 +347,7 @@ function boMonXl(c){
   Object.keys(M.D).sort().forEach(function(d){ var O = M.D[d]; _boOrdKs(O).forEach(function(k){ if(O[k].cid === c) L.push([d, O[k]]); }); });
   if(!L.length) return; var nm = C.nm || L[0][1].cnm || "";
   var aoa = [["날짜", "받는분", "주소", "상품", "수량", "업체에 줄 단가", "업체에 줄 돈", "판매가", "판매 금액", "택배사", "송장번호"]];
-  L.forEach(function(x){ var o = x[1], q = _boN(o.qty) || 1; aoa.push([x[0], o.nm || "", o.addr || "", o.inm || "", q, _boN(o.cost), _boN(o.cost) * q, _boN(o.sale), _boN(o.sale) * q, o.inv ? cour : "", o.inv || ""]); });
+  L.forEach(function(x){ var o = x[1], q = _boN(o.qty) || 1; aoa.push([x[0], o.nm || "", o.addr || "", o.inm || "", q, _boN(o.cost), _boN(o.cost) * q, _boN(o.sale), _boN(o.sale) * q, o.inv ? _boOCour(o) : "", o.inv || ""]); });
   var s = _boSum(L.map(function(x){ return x[1]; })); aoa.push(["합계", "", "", "", s.q, "", s.cost, "", s.sale, "", ""]);
   _boXl(aoa, [11, 10, 46, 18, 6, 12, 12, 10, 12, 10, 16], nm + "_정산_" + M.ym.replace("-", "") + ".xlsx", "정산");
 }
