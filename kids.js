@@ -114,6 +114,7 @@ function _kdKeyName(k){
   if(k.indexOf("漢·") === 0) return "🈶 한자 " + lv(k.slice(2), KD_HAN);
   if(k.indexOf("英·") === 0) return "🔤 영어 " + lv(k.slice(2), KD_ENG);
   if(k.indexOf("ABC·") === 0) return "🔤 알파벳 " + (KD_ABC[k.slice(4)] || k.slice(4));
+  if(k.indexOf("NAT·") === 0){ var NT = { "m-as": "주요 국가 · 아시아", "m-eu": "주요 국가 · 유럽", "m-am": "주요 국가 · 아메리카", "m-af": "주요 국가 · 아프리카·오세아니아", "m-all": "주요 국가 전체", "o-as": "덜 알려진 나라 · 아시아", "o-eu": "덜 알려진 나라 · 유럽", "o-am": "덜 알려진 나라 · 아메리카", "o-af": "덜 알려진 나라 · 아프리카", "o-oc": "덜 알려진 나라 · 오세아니아", "o-all": "덜 알려진 나라 전체", "all": "세계 전체" }; return "🌍 나라 " + (NT[k.slice(4)] || k.slice(4)); }
   if(k.indexOf("수·") === 0){ var id = k.slice(2), dm = id.match(/^d(\d)$/); return "🔢 수학 " + (KD_MATH[id] || (dm ? "구구단 " + dm[1] + "단" : id)); }
   if(k === "all") return "✏️ 받아쓰기 전체"; if(k === "wrong") return "✏️ 받아쓰기 틀린 것";
   var m = k.split("·"); return m.length > 1 ? "✏️ " + m[0] + " 급수표 " + _kdKeyName(m[1]).replace(/^✏️ /, "") : "✏️ 받아쓰기 " + k + "급";
@@ -126,9 +127,10 @@ function _kdLvOrder(k){
   if(k.indexOf("漢·") === 0) return [2, sub(k.slice(2), ["9", "8", "7.5", "7", "6.5", "6", "4.5"])];
   if(k.indexOf("英·") === 0) return [3, sub(k.slice(2), ["p", "0", "3", "4", "5", "6"])];
   if(k.indexOf("ABC·") === 0) return [4, ["u1", "u2", "u3", "a1", "a2", "a3", "a4"].indexOf(k.slice(4))];
+  if(k.indexOf("NAT·") === 0) return [5, ["m-as", "m-eu", "m-am", "m-af", "m-all", "o-as", "o-eu", "o-am", "o-af", "o-oc", "o-all", "all"].indexOf(k.slice(4))];
   var n = parseInt(k.split("·").pop(), 10); return [0, isNaN(n) ? 900 : n];
 }
-var KD_SUBJ = ["✏️ 받아쓰기", "🔢 수학", "🈶 한자", "🔤 영어", "🔤 알파벳"];
+var KD_SUBJ = ["✏️ 받아쓰기", "🔢 수학", "🈶 한자", "🔤 영어", "🔤 알파벳", "🌍 나라"];
 // "11. 3. 오후 07:08" → 비교용 숫자 (해는 없어서 월·일·시·분만)
 function _kdWhen(d){
   var m = String(d || "").match(/(\d+)\.\s*(\d+)\.\s*(오전|오후)?\s*(\d+):(\d+)/); if(!m) return 0;
