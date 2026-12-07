@@ -85,6 +85,8 @@ function kLogin(){
   };
   tryOne(0).then(function(r){
     if(!r || !r.ok){ var m = (r && r.err) || ""; throw { kid: /존재하지/.test(m) ? "그런 이름이 없어요. 엄마·아빠한테 물어봐요" : /일치하지/.test(m) ? "비밀번호가 틀렸어요" : m || "들어가지 못했어요" }; }
+    // 👨‍👩 부모님 계정 → 같은 로그인으로 부모님 화면(parent.html, 기본 Firebase 연결)
+    if(r.me && r.me.r === "parent") return firebase.auth().signInWithCustomToken(r.token).then(function(){ location.href = "parent.html"; throw { kid: "👨‍👩 부모님 화면으로 가요..." }; });
     if(!r.me || r.me.r !== "kid") throw { kid: "아이 계정이 아니에요" };
     return KC.auth.signInWithCustomToken(r.token);
   }).then(function(c){

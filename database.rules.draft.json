@@ -3,38 +3,38 @@
     ".read": false,
     ".write": false,
     "main": {
-      ".read": "auth != null && auth.token.sys === 'gamun' && auth.token.r !== 'kid'",
+      ".read": "auth != null && auth.token.sys === 'gamun' && auth.token.r !== 'kid' && auth.token.r !== 'parent'",
       "Users": {
-        ".write": "auth != null && auth.token.sys === 'gamun' && auth.token.r !== 'kid' && (auth.token.r === 'super' || auth.token.r === 'admin' || auth.token.r === 'subAdm')",
+        ".write": "auth != null && auth.token.sys === 'gamun' && auth.token.r !== 'kid' && auth.token.r !== 'parent' && (auth.token.r === 'super' || auth.token.r === 'admin' || auth.token.r === 'subAdm')",
         "$i": {
-          ".write": "auth != null && auth.token.sys === 'gamun' && auth.token.r !== 'kid' && data.child('id').val() === auth.uid && newData.child('id').val() === data.child('id').val() && newData.child('r').val() === data.child('r').val() && newData.child('ar').val() === data.child('ar').val()"
+          ".write": "auth != null && auth.token.sys === 'gamun' && auth.token.r !== 'kid' && auth.token.r !== 'parent' && data.child('id').val() === auth.uid && newData.child('id').val() === data.child('id').val() && newData.child('r').val() === data.child('r').val() && newData.child('ar').val() === data.child('ar').val()"
         }
       },
       "ModDefs": {
         ".read": true,
-        ".write": "auth != null && auth.token.sys === 'gamun' && auth.token.r !== 'kid'"
+        ".write": "auth != null && auth.token.sys === 'gamun' && auth.token.r !== 'kid' && auth.token.r !== 'parent'"
       },
       "Assets": {
         ".read": true,
-        ".write": "auth != null && auth.token.sys === 'gamun' && auth.token.r !== 'kid'"
+        ".write": "auth != null && auth.token.sys === 'gamun' && auth.token.r !== 'kid' && auth.token.r !== 'parent'"
       },
       "DriveProxyUrl": {
         ".read": true,
-        ".write": "auth != null && auth.token.sys === 'gamun' && auth.token.r !== 'kid'"
+        ".write": "auth != null && auth.token.sys === 'gamun' && auth.token.r !== 'kid' && auth.token.r !== 'parent'"
       },
       "PubCfg": {
         ".read": true,
-        ".write": "auth != null && auth.token.sys === 'gamun' && auth.token.r !== 'kid'"
+        ".write": "auth != null && auth.token.sys === 'gamun' && auth.token.r !== 'kid' && auth.token.r !== 'parent'"
       },
       "PubFee": {
         "$h": {
           ".read": true
         },
-        ".write": "auth != null && auth.token.sys === 'gamun' && auth.token.r !== 'kid'"
+        ".write": "auth != null && auth.token.sys === 'gamun' && auth.token.r !== 'kid' && auth.token.r !== 'parent'"
       },
       "ModStock": {
         ".read": true,
-        ".write": "auth != null && auth.token.sys === 'gamun' && auth.token.r !== 'kid'",
+        ".write": "auth != null && auth.token.sys === 'gamun' && auth.token.r !== 'kid' && auth.token.r !== 'parent'",
         "$sk": {
           "$col": {
             "$opt": {
@@ -45,17 +45,17 @@
       },
       "Config": {
         ".read": true,
-        ".write": "auth != null && auth.token.sys === 'gamun' && auth.token.r !== 'kid'"
+        ".write": "auth != null && auth.token.sys === 'gamun' && auth.token.r !== 'kid' && auth.token.r !== 'parent'"
       },
       "Rentals": {
-        ".write": "auth != null && auth.token.sys === 'gamun' && auth.token.r !== 'kid'",
+        ".write": "auth != null && auth.token.sys === 'gamun' && auth.token.r !== 'kid' && auth.token.r !== 'parent'",
         "$row": {
           ".write": "!data.exists() && newData.hasChildren()"
         }
       },
       "$node": {
         ".read": "$node.beginsWith('Mod_') && query.orderByChild === '_id' && query.equalTo != null && query.limitToFirst <= 1",
-        ".write": "auth != null && auth.token.sys === 'gamun' && auth.token.r !== 'kid'",
+        ".write": "auth != null && auth.token.sys === 'gamun' && auth.token.r !== 'kid' && auth.token.r !== 'parent'",
         ".indexOn": [
           "_id"
         ],
@@ -69,9 +69,9 @@
       }
     },
     "evtData": {
-      ".read": "auth != null && auth.token.sys === 'gamun' && auth.token.r !== 'kid'",
+      ".read": "auth != null && auth.token.sys === 'gamun' && auth.token.r !== 'kid' && auth.token.r !== 'parent'",
       "$evt": {
-        ".write": "auth != null && auth.token.sys === 'gamun' && auth.token.r !== 'kid'",
+        ".write": "auth != null && auth.token.sys === 'gamun' && auth.token.r !== 'kid' && auth.token.r !== 'parent'",
         "PubCfg": {
           ".read": true
         },
@@ -142,11 +142,11 @@
       ".write": true
     },
     "phData": {
-      ".read": "auth != null && auth.token.sys === 'gamun' && auth.token.r !== 'kid'",
-      ".write": "auth != null && auth.token.sys === 'gamun' && auth.token.r !== 'kid'"
+      ".read": "auth != null && auth.token.sys === 'gamun' && auth.token.r !== 'kid' && auth.token.r !== 'parent'",
+      ".write": "auth != null && auth.token.sys === 'gamun' && auth.token.r !== 'kid' && auth.token.r !== 'parent'"
     },
     "kids": {
-      ".read": "auth != null && auth.token.sys === 'gamun' && (auth.token.r === 'super' || auth.token.r === 'admin')",
+      ".read": "auth != null && auth.token.sys === 'gamun' && (auth.token.r === 'super' || auth.token.r === 'admin' || auth.token.r === 'parent')",
       "_cfg": {
         ".read": "auth != null && auth.token.sys === 'gamun'",
         ".write": "auth != null && auth.token.sys === 'gamun' && (auth.token.r === 'super' || auth.token.r === 'admin')"
@@ -162,17 +162,17 @@
         ".write": "auth != null && auth.token.sys === 'gamun' && auth.token.r === 'kid' && auth.uid === $uid",
         "graded": {
           "$id": {
-            ".write": "auth != null && auth.token.sys === 'gamun' && (auth.token.r === 'super' || auth.token.r === 'admin')"
+            ".write": "auth != null && auth.token.sys === 'gamun' && (auth.token.r === 'super' || auth.token.r === 'admin' || auth.token.r === 'parent')"
           }
         },
         "pend": {
           "$id": {
-            ".write": "auth != null && auth.token.sys === 'gamun' && (auth.token.r === 'super' || auth.token.r === 'admin')"
+            ".write": "auth != null && auth.token.sys === 'gamun' && (auth.token.r === 'super' || auth.token.r === 'admin' || auth.token.r === 'parent')"
           }
         },
         "paper": {
           "$id": {
-            ".write": "auth != null && auth.token.sys === 'gamun' && (auth.token.r === 'super' || auth.token.r === 'admin')"
+            ".write": "auth != null && auth.token.sys === 'gamun' && (auth.token.r === 'super' || auth.token.r === 'admin' || auth.token.r === 'parent')"
           }
         }
       },
@@ -203,8 +203,8 @@
       }
     },
     "busePub": {
-      ".read": "auth != null && auth.token.sys === 'gamun' && auth.token.r !== 'kid'",
-      ".write": "auth != null && auth.token.sys === 'gamun' && auth.token.r !== 'kid'",
+      ".read": "auth != null && auth.token.sys === 'gamun' && auth.token.r !== 'kid' && auth.token.r !== 'parent'",
+      ".write": "auth != null && auth.token.sys === 'gamun' && auth.token.r !== 'kid' && auth.token.r !== 'parent'",
       "$s": {
         "$id": {
           ".write": "!data.exists() && newData.hasChildren(['dt','from','lines','at']) && !newData.child('done').exists() && !newData.child('doneAt').exists() && !newData.child('doneBy').exists() && !newData.child('inb').exists()",
@@ -247,7 +247,7 @@
     },
     "busePubCfg": {
       ".read": true,
-      ".write": "auth != null && auth.token.sys === 'gamun' && auth.token.r !== 'kid'"
+      ".write": "auth != null && auth.token.sys === 'gamun' && auth.token.r !== 'kid' && auth.token.r !== 'parent'"
     },
     "YkInfo": {
       ".read": "auth != null && auth.token.sys === 'gamun' && (auth.token.r === 'super' || auth.token.r === 'admin')",

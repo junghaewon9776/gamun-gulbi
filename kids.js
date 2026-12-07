@@ -16,6 +16,7 @@ function _kdLoad(){
   Promise.all([G("/kids/_board"), G("/kids/_cfg").catch(function(){ return null; })]).then(function(r){
     var ids = {}; Object.keys(r[0] || {}).forEach(function(k){ ids[k] = 1; });
     if(typeof US !== "undefined") Object.keys(US).forEach(function(k){ if(US[k] && US[k].r === "kid") ids[k] = 1; });
+    if(typeof US !== "undefined") Object.keys(ids).forEach(function(k){ if(US[k] && US[k].r === "parent") delete ids[k]; });
     var out = {}; if(r[1]) out._cfg = r[1];
     return Promise.all(Object.keys(ids).map(function(k){
       return Promise.all(F.map(function(f){ return G("/kids/" + k + "/" + f); })).then(function(v){
@@ -73,7 +74,7 @@ function dKids(){
   if(!KD){ _kdLoad(); return _kdAcctCard() + '<div class="card"><div class="mut">📡 아이들 기록 불러오는 중...</div></div>'; }
   if(!KD_LOADING && Date.now() - KD_AT > 60000) _kdLoad();
   var ids = _kdKids(), B = function(bg, l, on, ex){ return '<button class="btn" style="background:' + bg + ';color:#fff;' + (ex || "") + '" onclick="' + on + '">' + l + '</button>'; };
-  var h = '<div class="card" style="margin-bottom:10px"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><strong style="font-size:18px">👦 아이들 공부 기록</strong><div style="display:flex;gap:6px;flex-wrap:wrap">' + B("#475569", "🔄 새로", "KD=null;draw()") + B("#2563eb", "✏️ 받아쓰기 열기", "window.open(KD_URL,'_blank')") + B("#7c3aed", "🔔 알림 설정", "kdCfg()") + '</div></div>';
+  var h = '<div class="card" style="margin-bottom:10px"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><strong style="font-size:18px">👦 아이들 공부 기록</strong><div style="display:flex;gap:6px;flex-wrap:wrap">' + B("#475569", "🔄 새로", "KD=null;draw()") + B("#2563eb", "✏️ 받아쓰기 열기", "window.open(KD_URL,'_blank')") + (ME && ME.r === "parent" ? "" : B("#7c3aed", "🔔 알림 설정", "kdCfg()")) + '</div></div>';
   h += '<div class="mut" style="font-size:12.5px;margin-top:4px">아이가 받아쓰기에서 <b>이름 + 비밀번호</b>로 들어가면 여기 기록이 쌓여요. 시험을 보거나 진급하면 텔레그램으로 알려요.</div></div>';
   h += _kdAcctCard();
   if(ids.length){ _kdLiveOn(ids); h += '<div class="card" id="kdLiveCard" style="margin-bottom:10px">' + _kdLiveInner() + '</div>'; }
@@ -205,21 +206,22 @@ function _kdShort(id){ id = String(id || ""); return KD_NAMES.indexOf(id) >= 0 ?
 function _kdId(name){ return "k" + Array.prototype.map.call(new TextEncoder().encode(String(name).trim()), function(b){ return ("0" + b.toString(16)).slice(-2); }).join(""); }
 function _kdOk(id){ return /^k([0-9a-f]{2})+$/.test(String(id || "")); }
 function _kdNm(id){ return (US[id] && US[id].nm) || id; }
-function _kdAcctList(){ var a = []; for(var k in US){ if(US[k] && US[k].r === "kid") a.push(k); } return a.sort(function(x, y){ var i = KD_NAMES.indexOf(_kdShort(_kdNm(x))), j = KD_NAMES.indexOf(_kdShort(_kdNm(y))); return (i < 0 ? 99 : i) - (j < 0 ? 99 : j) || _kdNm(x).localeCompare(_kdNm(y)); }); }
+function _kdAcctList(){ var a = []; for(var k in US){ if(US[k] && (US[k].r === "kid" || US[k].r === "parent")) a.push(k); } return a.sort(function(x, y){ var i = KD_NAMES.indexOf(_kdShort(_kdNm(x))), j = KD_NAMES.indexOf(_kdShort(_kdNm(y))); return (i < 0 ? 99 : i) - (j < 0 ? 99 : j) || _kdNm(x).localeCompare(_kdNm(y)); }); }
 function _kdAcctCard(){
   if(typeof _isGlobalAdm !== "function" || !_isGlobalAdm()) return "";
   var L = _kdAcctList(), have = L.map(function(id){ return _kdShort(_kdNm(id)); }), miss = KD_NAMES.filter(function(n){ return have.indexOf(n) < 0; });
   var bad = L.filter(function(id){ return !_kdOk(id); });
   var noSur = L.filter(function(id){ return KD_NAMES.indexOf(_kdNm(id)) >= 0; });
   var h = '<div class="card" style="border:2px solid #16a34a;background:#f0fdf4"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:6px"><h3 style="margin:0;color:#14532d;font-weight:800">👦 아이 계정 (받아쓰기)</h3>';
-  h += '<button class="btn btn-s" style="background:#16a34a;color:#fff;font-weight:700" onclick="kdAddKid()">+ 아이 추가</button></div>';
+  h += '<div style="display:flex;gap:6px"><button class="btn btn-s" style="background:#16a34a;color:#fff;font-weight:700" onclick="kdAddKid()">+ 아이 추가</button><button class="btn btn-s" style="background:#7c3aed;color:#fff;font-weight:700" onclick="kdAddKid(null, this.dataset.r)" data-r="parent">+ 부모님 추가</button></div></div>';
+  h += '<div style="font-size:12px;color:#5b21b6;margin-bottom:6px">👨‍👩 <b>부모님 계정</b>은 받아쓰기 첫 화면(또는 가문굴비 로그인)에서 이름 + 비밀번호로 들어가면 <b>아이들 관전·채점·기록지만</b> 보는 화면으로 가요. 업무 자료는 못 봐요. 주소: ' + esc(KD_URL.replace("dictation.html", "parent.html")) + '</div>';
   h += '<div style="font-size:12px;color:#166534;margin-bottom:8px">아이는 받아쓰기 첫 화면에서 <b>이름 + 비밀번호</b>로 들어가요 (처음 비밀번호 1234 · 들어가서 바꿀 수 있어요). 성 없이 이름만 쳐도 돼요. 이 계정으로는 가문굴비 업무 화면은 못 봐요.</div>';
   if(bad.length) h += '<div style="margin-bottom:8px;padding:10px;background:#fef2f2;border:2px solid #dc2626;border-radius:8px;font-size:13px;color:#7f1d1d"><b>🔧 로그인하면 이름이 「??」로 나오는 계정 ' + bad.length + '개</b> (' + esc(bad.map(_kdNm).join(", ")) + ') — 한 번 고쳐 주세요. 비밀번호는 그대로예요.<br><button class="btn btn-s" style="background:#dc2626;color:#fff;margin-top:6px" onclick="kdFixIds()">🔧 지금 고치기</button>' + (noSur.length ? ' <label style="margin-left:6px"><input type="checkbox" id="kdFixSur" checked> 고치면서 이름 앞에 「' + KD_SURNAME + '」도 붙이기</label>' : '') + '</div>';
   if(miss.length) h += '<div style="margin-bottom:8px">' + miss.map(function(n){ return '<button class="btn btn-s" style="background:#15803d;color:#fff;margin:2px" onclick="kdAddKid(\'' + esc(KD_SURNAME + n) + '\')">+ ' + esc(KD_SURNAME + n) + '</button>'; }).join("") + '</div>';
   if(!bad.length && noSur.length) h += '<div style="margin-bottom:8px;padding:8px 10px;background:#fefce8;border:1px solid #fde047;border-radius:8px;font-size:13px">성이 없는 이름 ' + noSur.length + '개 (' + esc(noSur.map(_kdNm).join(", ")) + ') <button class="btn btn-s" style="background:#a16207;color:#fff;margin-left:6px" onclick="kdAddSurname()">🏷 모두 「' + KD_SURNAME + '」 붙이기</button> <span style="color:#713f12">공부 기록·비밀번호는 그대로 옮겨져요</span></div>';
   h += '<div class="scrollx"><table><tr><th>이름 (로그인할 때 치는 이름)</th><th>관리</th></tr>';
   if(!L.length) h += '<tr><td colspan="2" style="text-align:center;color:#999;padding:14px">아직 아이 계정이 없어요 — 위 이름 버튼을 누르면 바로 만들어져요</td></tr>';
-  L.forEach(function(id){ h += '<tr><td style="font-weight:800;font-size:15px">' + esc(_kdNm(id)) + (_kdOk(id) ? '' : ' <span style="color:#dc2626;font-size:12px">🔧 고치기 필요</span>') + '</td><td><button class="btn btn-b btn-s" onclick="kdEditKid(\'' + esc(id) + '\')">✏️ 수정</button> <button class="btn btn-s" style="background:#b45309;color:#fff" onclick="kdResetPw(\'' + esc(id) + '\')">🔑 비번 1234로</button> <button class="btn btn-r btn-s" onclick="kdDelKid(\'' + esc(id) + '\')">삭제</button></td></tr>'; });
+  L.forEach(function(id){ var isP = US[id] && US[id].r === "parent"; h += '<tr><td style="font-weight:800;font-size:15px">' + (isP ? '<span style="background:#7c3aed;color:#fff;border-radius:6px;padding:0 6px;font-size:11px;margin-right:4px">👨‍👩 부모</span>' : '<span style="background:#16a34a;color:#fff;border-radius:6px;padding:0 6px;font-size:11px;margin-right:4px">👦 아이</span>') + esc(_kdNm(id)) + (_kdOk(id) ? '' : ' <span style="color:#dc2626;font-size:12px">🔧 고치기 필요</span>') + '</td><td><button class="btn btn-s" style="background:' + (isP ? "#16a34a" : "#7c3aed") + ';color:#fff" data-id="' + esc(id) + '" data-r="' + (isP ? "kid" : "parent") + '" onclick="kdSetRole(this.dataset.id, this.dataset.r)">' + (isP ? "👦 아이로" : "👨‍👩 부모로") + '</button> <button class="btn btn-b btn-s" onclick="kdEditKid(\'' + esc(id) + '\')">✏️ 수정</button> <button class="btn btn-s" style="background:#b45309;color:#fff" onclick="kdResetPw(\'' + esc(id) + '\')">🔑 비번 1234로</button> <button class="btn btn-r btn-s" onclick="kdDelKid(\'' + esc(id) + '\')">삭제</button></td></tr>'; });
   return h + '</table></div></div>';
 }
 // ✏️ 이름·비밀번호 수정
@@ -285,17 +287,30 @@ function kdFixIds(){
 function kdAddSurname(){
   _kdRenameMany(_kdAcctList().filter(function(id){ return KD_NAMES.indexOf(_kdNm(id)) >= 0; }).map(function(id){ return [id, KD_SURNAME + _kdNm(id)]; }), "이렇게 바꿀까요? 아이들은 성 없이 이름만 쳐도 들어가져요.");
 }
-async function kdAddKid(nm){
-  if(!nm){ nm = prompt("👦 아이 이름 (받아쓰기에서 칠 이름, 예: 정다원)"); if(nm === null) return; nm = nm.trim(); }
+async function kdAddKid(nm, role){
+  role = role === "parent" ? "parent" : "kid";
+  if(!nm){ nm = prompt(role === "parent" ? "👨‍👩 부모님 이름 (로그인할 때 칠 이름, 예: 구은혜)" : "👦 아이 이름 (받아쓰기에서 칠 이름, 예: 정다원)"); if(nm === null) return; nm = nm.trim(); }
   if(!nm) return;
   var id = _kdId(nm);
   if(US[id]){ alert("이미 있는 이름이에요: " + nm); return; }
   showLoading("만드는 중...");
-  var r = await api("addAcct", { id: id, pw: "1234", r: "kid", ar: "", nm: nm, tel: "", _who: CID });
+  var r = await api("addAcct", { id: id, pw: "1234", r: role, ar: "", nm: nm, tel: "", _who: CID });
   hideLoading();
   if(!r.ok){ alert(r.err || "실패"); return; }
-  US[id] = { r: "kid", ar: "", nm: nm, tel: "" };
-  toast(r.warn ? r.warn : "👦 " + nm + " 계정 만들었어요 (비밀번호 1234)", !!r.warn); draw();
+  US[id] = { r: role, ar: "", nm: nm, tel: "" };
+  toast(r.warn ? r.warn : (role === "parent" ? "👨‍👩 " : "👦 ") + nm + " 계정 만들었어요 (비밀번호 1234)", !!r.warn); draw();
+}
+// 👦 아이 ↔ 👨‍👩 부모 바꾸기 (비밀번호·아이디 그대로, 회원명단의 역할만)
+async function kdSetRole(id, role){
+  if(role !== "kid" && role !== "parent") return;
+  if(!confirm(_kdNm(id) + " 계정을 " + (role === "parent" ? "👨‍👩 부모님 계정으로 바꿀까요?\n(아이들 관전·채점·기록지만 보는 화면으로 들어가요)" : "👦 아이 계정으로 바꿀까요?\n(받아쓰기로 들어가요)"))) return;
+  var users = (_cache.Users || []).slice(), idx = -1;
+  for(var i = 0; i < users.length; i++) if(users[i] && users[i].id === id){ idx = i; break; }
+  if(idx < 0){ alert("계정을 찾을 수 없어요"); return; }
+  showLoading("바꾸는 중...");
+  try { users[idx] = Object.assign({}, users[idx], { r: role }); await saveMainNode("Users", users); _cache.Users = users; US[id] = Object.assign({}, US[id], { r: role }); }
+  catch(e){ hideLoading(); alert("실패: " + ((e && e.message) || e)); return; }
+  hideLoading(); toast((role === "parent" ? "👨‍👩 " : "👦 ") + _kdNm(id) + " → " + (role === "parent" ? "부모님" : "아이") + " 계정 (다음 로그인부터)"); draw();
 }
 async function kdResetPw(id){
   if(!confirm(_kdNm(id) + " 비밀번호를 1234 로 되돌릴까요?")) return;

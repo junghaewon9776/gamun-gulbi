@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>👨‍👩 부모님 · 아이들 공부</title>
+<style>
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif; background:#f1f5f9; color:#0f172a; }
+  .wrap { max-width:980px; margin:0 auto; padding:10px 10px 60px; }
+  .card { background:#fff; border-radius:12px; padding:12px; box-shadow:0 1px 6px rgba(0,0,0,.08); margin-bottom:10px; }
+  .btn { border:none; border-radius:8px; padding:8px 12px; font-size:14px; font-weight:700; cursor:pointer; font-family:inherit; }
+  .btn:disabled { opacity:.6; cursor:default; }
+  .btn-s { padding:5px 9px; font-size:13px; }
+  .mut { color:#64748b; }
+  .scrollx { overflow-x:auto; }
+  table { border-collapse:collapse; }
+  th, td { border-bottom:1px solid #e2e8f0; padding:6px 4px; text-align:left; }
+  .close-x { float:right; border:none; background:#475569; color:#fff; border-radius:8px; font-size:20px; line-height:1; padding:2px 10px; cursor:pointer; }
+  .popup { display:none; position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:50; align-items:flex-start; justify-content:center; padding:10px; overflow:auto; }
+  .popup.show { display:flex; }
+  .popup .body { background:#fff; border-radius:12px; padding:12px; width:100%; max-width:100%; margin-top:10px; }
+  .popup h3 { margin:0 0 8px; font-size:16px; }
+  .toast { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); background:#1e293b; color:#fff; padding:10px 16px; border-radius:20px; font-weight:700; z-index:60; display:none; max-width:92%; }
+  .toast.err { background:#b91c1c; }
+  input { font-family:inherit; }
+  .login input { width:100%; font-size:20px; padding:10px; border:2px solid #94a3b8; border-radius:10px; margin:6px 0 12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div style="display:flex;align-items:center;gap:8px;margin:4px 0 10px"><b style="font-size:19px;flex:1">👨‍👩 부모님 · 아이들 공부</b><span id="who" class="mut" style="font-size:13px"></span><button id="outBtn" class="btn btn-s" style="background:#64748b;color:#fff;display:none" onclick="pOut()">로그아웃</button></div>
+  <div id="main"><div class="card mut">📡 연결 중...</div></div>
+</div>
+<div class="popup" id="popup" onclick="if(event.target===this)closePopup()"><div class="body" id="popBody"></div></div>
+<div class="toast" id="toast"></div>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script>
+// 부모님 전용 화면 — 가문굴비 👦 아이들 탭(kids.js)을 그대로 씀. 업무 화면은 없음.
+//   로그인 = 받아쓰기와 같은 로그인 도우미 · firebase-config.js 의 기본 연결(fbDb·fbAuth) → 받아쓰기에서 부모 계정으로 들어오면 그대로 이어짐
+var CTAB = "kids", US = {}, ME = null, CID = "";
+var AUTH = fbAuth;
+var $ = function(id){ return document.getElementById(id); };
+function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+var _tT = null;
+function toast(m, err){ var t = $("toast"); t.textContent = m; t.className = "toast" + (err ? " err" : ""); t.style.display = "block"; clearTimeout(_tT); _tT = setTimeout(function(){ t.style.display = "none"; }, 2600); }
+function openPopup(h, w){ var b = $("popBody"); b.innerHTML = h; b.style.maxWidth = (w ? w : 760) + "px"; $("popup").className = "popup show"; }
+function closePopup(){ $("popup").className = "popup"; $("popBody").innerHTML = ""; }
+function showLoading(){} function hideLoading(){}
+function todayKST(){ var d = new Date(); return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
+function _isGlobalAdm(){ return false; }
+function draw(){ if(!ME) return; try { $("main").innerHTML = dKids(); } catch(e){ $("main").innerHTML = '<div class="card">⚠ 화면 오류: ' + esc(e.message) + '</div>'; } }
+function _pHelper(body){ body.sys = SEC_SYS || "gamun"; return fetch(SEC_AUTH_URL, { method: "POST", redirect: "follow", body: JSON.stringify(body) }).then(function(r){ return r.json(); }); }
+function _pId(name){ return "k" + Array.prototype.map.call(new TextEncoder().encode(String(name).trim()), function(b){ return ("0" + b.toString(16)).slice(-2); }).join(""); }
+function _pName(id){ try { var h = String(id).slice(1), b = new Uint8Array(h.length / 2); for(var i = 0; i < b.length; i++) b[i] = parseInt(h.substr(i * 2, 2), 16); return new TextDecoder().decode(b); } catch(e){ return id; } }
+var OK_R = { parent: 1, super: 1, admin: 1 };
+function loginView(msg){
+  ME = null; $("outBtn").style.display = "none"; $("who").textContent = "";
+  $("main").innerHTML = '<div class="card login" style="max-width:420px;margin:20px auto"><div style="font-size:18px;font-weight:900;margin-bottom:8px">🔑 부모님 로그인</div>'
+    + '<label style="font-weight:800">이름</label><input id="pNm" autocomplete="username" placeholder="예: 구은혜">'
+    + '<label style="font-weight:800">비밀번호</label><input id="pPw" type="password" autocomplete="current-password" onkeydown="if(event.key===\'Enter\')pLogin()">'
+    + '<div id="pErr" style="color:#b91c1c;font-weight:800;min-height:22px">' + esc(msg || "") + '</div>'
+    + '<button class="btn" style="width:100%;background:#15803d;color:#fff;font-size:18px;padding:12px" onclick="pLogin()">들어가기</button>'
+    + '<div class="mut" style="font-size:12.5px;margin-top:10px">가문굴비 👦 아이들 탭에서 만든 <b>부모님 계정</b>으로 들어와요 (처음 비밀번호 1234).<br>여기서는 아이들 공부 보기·채점만 돼요.</div></div>';
+}
+function pLogin(){
+  var nm = ($("pNm").value || "").trim(), pw = ($("pPw").value || "").trim(), er = $("pErr");
+  if(!nm || !pw){ er.textContent = "이름과 비밀번호를 넣어 주세요"; return; }
+  er.textContent = "확인 중...";
+  _pHelper({ action: "login", id: _pId(nm), pw: pw }).then(function(r){
+    if(!r || !r.ok){ var m = (r && r.err) || ""; throw { m: /존재하지/.test(m) ? "그런 이름의 계정이 없어요" : /일치하지/.test(m) ? "비밀번호가 틀렸어요" : m || "들어가지 못했어요" }; }
+    if(!r.me || !OK_R[r.me.r]) throw { m: "부모님 계정이 아니에요" + (r.me && r.me.r === "kid" ? " (아이 계정은 받아쓰기로 들어가요)" : "") };
+    return AUTH.signInWithCustomToken(r.token);
+  }).catch(function(e){ er.textContent = (e && e.m) || "연결이 안 돼요: " + ((e && e.message) || e); });
+}
+function pOut(){ if(!confirm("로그아웃할까요?")) return; AUTH.signOut(); }
+AUTH.onAuthStateChanged(function(u){
+  if(!u) return loginView();
+  u.getIdTokenResult().then(function(t){
+    if(!OK_R[t.claims.r]){ AUTH.signOut(); return loginView(t.claims.r === "kid" ? "아이 계정이에요 — 받아쓰기로 들어가요" : ""); }
+    ME = { id: u.uid, r: t.claims.r }; CID = u.uid;
+    $("who").textContent = _pName(u.uid); $("outBtn").style.display = "";
+    if(typeof KD !== "undefined") KD = null;
+    draw();
+  }, function(){ loginView(); });
+});
+</script>
+<script src="kids.js?v=20261207f"></script>
+</body>
+</html>
