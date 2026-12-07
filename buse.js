@@ -149,7 +149,7 @@ function _bsSlack(){
 }
 function _bsSlackBox(){
   var L = _bsSlack(); if(!L.length) return "";
-  var h = '<div class="card" style="margin-bottom:10px;padding:0;overflow:hidden"><div style="padding:10px 12px"><b>🚚 배차 여유</b> <span class="mut" style="font-size:12px">— 차(입고 날짜)마다 늦어도 언제까지 와야 작업이 안 막히는지</span></div><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px;min-width:640px"><thead><tr style="background:#ecfeff">';
+  var h = '<div class="card" style="margin-bottom:10px;padding:0;overflow:hidden"><div style="padding:10px 12px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px"><div><b>🚚 배차 여유</b> <span class="mut" style="font-size:12px">— 차(입고 날짜)마다 늦어도 언제까지 와야 작업이 안 막히는지</span></div>' + _bsB("#0e7490", "📄 거래처에 줄 입고 일정", "bsInSch()") + '</div><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px;min-width:640px"><thead><tr style="background:#ecfeff">';
   ["입고 날짜", "수량", "싣는 것", "늦어도", "여유", "왜"].forEach(function(x, i){ h += '<th style="padding:7px 6px;border-bottom:2px solid #a5f3fc;white-space:nowrap;text-align:' + (i === 1 ? "right" : "left") + '">' + x + '</th>'; });
   h += '</tr></thead><tbody>';
   L.forEach(function(d){
@@ -185,6 +185,60 @@ function _bsSimHtml(chg){
   else if(!r.short) h += '<div style="color:#475569;font-size:12px">끝까지 모자라는 날 없음 · 다 쓰고 남는 것 ' + _bsW(r.end) + '개</div>';
   var bad = (r.after != null && r.after < 0) || r.short;
   return '<div style="margin-top:8px;padding:8px 12px;border-radius:8px;font-size:13.5px;line-height:1.7;background:' + (bad ? "#fef2f2;border:2px solid #dc2626" : "#f0fdf4;border:2px solid #16a34a") + '">' + h + '</div>';
+}
+// 📄 거래처에 줄 입고 일정 (날짜·품목·수량만 — 비고·판매처 같은 우리 내용은 안 나감)
+function _bsSchRows(from){
+  var S = _bsS(), g = {};
+  Object.keys(S.inb || {}).forEach(function(id){ var x = S.inb[id]; if(!x.dt || (from && (x.from || "") !== from)) return; var d = g[x.dt] || (g[x.dt] = { dt: x.dt, items: {}, qty: 0 }); d.items[x.item] = (d.items[x.item] || 0) + _bsN(x.qty); d.qty += _bsN(x.qty); });
+  return Object.keys(g).sort().map(function(dt, i){ var d = g[dt]; d.no = i + 1; d.list = Object.keys(d.items).sort(function(a, b){ return _bsMi(a) - _bsMi(b) || a.localeCompare(b); }).map(function(k){ return { k: k, q: d.items[k] }; }); return d; }).filter(function(d){ return !(BS.schF && d.dt < BS.schF) && !(BS.schT && d.dt > BS.schT); });
+}
+function bsInSch(){
+  var fr = _bsFroms(), cnt = {}; Object.keys(_bsS().inb || {}).forEach(function(i){ var f = _bsS().inb[i].from || ""; cnt[f] = (cnt[f] || 0) + 1; });
+  if(BS.schFrom == null || (BS.schFrom && fr.indexOf(BS.schFrom) < 0)) BS.schFrom = fr.slice().sort(function(a, b){ return (cnt[b] || 0) - (cnt[a] || 0); })[0] || "";
+  var R = _bsSchRows(BS.schFrom), tot = {}, all = 0;
+  R.forEach(function(d){ d.list.forEach(function(x){ tot[x.k] = (tot[x.k] || 0) + x.q; }); all += d.qty; });
+  var h = '<h3 style="margin:0 0 8px">📄 거래처에 줄 입고 일정 <button class="btn" style="background:#475569;float:right" onclick="closePopup()">닫기</button></h3>';
+  h += '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><label style="font-size:13px;font-weight:800">거래처 <select onchange="BS.schFrom=this.value;bsInSch()" style="padding:6px;border:2px solid #0e7490;border-radius:6px;font-size:14px">' + fr.map(function(f){ return '<option' + (f === BS.schFrom ? " selected" : "") + '>' + esc(f) + '</option>'; }).join("") + '<option value=""' + (BS.schFrom === "" ? " selected" : "") + '>(전체)</option></select></label><label style="font-size:13px;font-weight:800">날짜 <input type="date" value="' + esc(BS.schF || "") + '" onchange="BS.schF=this.value;bsInSch()" style="padding:5px;border:1px solid #cbd5e1;border-radius:6px"> ~ <input type="date" value="' + esc(BS.schT || "") + '" onchange="BS.schT=this.value;bsInSch()" style="padding:5px;border:1px solid #cbd5e1;border-radius:6px"></label>' + (BS.schF || BS.schT ? _bsB("#64748b", "날짜 전체", "BS.schF=BS.schT='';bsInSch()", "padding:3px 8px") : '') + '<span class="mut" style="font-size:12px">날짜·품목·수량만 나가요 (비고·판매처는 안 나감)</span></div>';
+  h += '<div style="max-height:50vh;overflow:auto">' + _bsSchTable(R, tot, all) + '</div>';
+  h += '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;justify-content:flex-end">' + _bsB("#1d4ed8", "🖨 인쇄", "bsInSchPrint()") + _bsB("#047857", "📊 엑셀", "bsInSchXl()") + _bsB("#7c3aed", "📋 문자로 복사", "bsInSchCopy()") + '</div>';
+  openPopup(h, 640);
+}
+function _bsSchTable(R, tot, all){
+  var B = 'border:1px solid #94a3b8;padding:6px 8px', h = '<table style="width:100%;border-collapse:collapse;font-size:14px"><thead><tr style="background:#ecfeff"><th style="' + B + '">차</th><th style="' + B + '">입고 날짜</th><th style="' + B + '">품목</th><th style="' + B + ';text-align:right">수량 (상자)</th><th style="' + B + ';text-align:right">차 합계</th></tr></thead><tbody>';
+  if(!R.length) h += '<tr><td colspan="5" style="' + B + ';text-align:center;color:#64748b">입고 일정이 없어요</td></tr>';
+  R.forEach(function(d){ d.list.forEach(function(x, j){
+    h += '<tr>' + (j ? '' : '<td rowspan="' + d.list.length + '" style="' + B + ';text-align:center;font-weight:800">' + d.no + '차</td><td rowspan="' + d.list.length + '" style="' + B + ';white-space:nowrap;font-weight:800">' + _bsMD(d.dt) + '</td>') + '<td style="' + B + '">' + esc(_bsLbl(x.k)) + '</td><td style="' + B + ';text-align:right">' + _bsW(x.q) + '</td>' + (j ? '' : '<td rowspan="' + d.list.length + '" style="' + B + ';text-align:right;font-weight:800">' + _bsW(d.qty) + '</td>') + '</tr>'; }); });
+  if(R.length){
+    var ks = Object.keys(tot).sort(function(a, b){ return _bsMi(a) - _bsMi(b) || a.localeCompare(b); });
+    ks.forEach(function(k, j){ h += '<tr style="background:#f1f5f9">' + (j ? '' : '<td colspan="2" rowspan="' + ks.length + '" style="' + B + ';text-align:center;font-weight:800">품목별 합계</td>') + '<td style="' + B + '">' + esc(_bsLbl(k)) + '</td><td style="' + B + ';text-align:right;font-weight:800">' + _bsW(tot[k]) + '</td>' + (j ? '' : '<td rowspan="' + ks.length + '" style="' + B + ';text-align:right;font-weight:900">' + _bsW(all) + '</td>') + '</tr>'; });
+  }
+  return h + '</tbody></table>';
+}
+function _bsSchTitle(){ return "가문굴비 부세 원료 입고 일정" + (BS.schFrom ? " — " + BS.schFrom : ""); }
+function bsInSchPrint(){
+  var R = _bsSchRows(BS.schFrom), tot = {}, all = 0; R.forEach(function(d){ d.list.forEach(function(x){ tot[x.k] = (tot[x.k] || 0) + x.q; }); all += d.qty; });
+  var h = '<div style="padding:4px 2px"><h2 style="text-align:center;margin:0 0 4px">' + esc(_bsSchTitle()) + '</h2><div style="text-align:right;font-size:12px;margin-bottom:8px">가문굴비영어조합법인 · ' + _bsMD(_bsToday()) + '</div>' + _bsSchTable(R, tot, all) + '</div>';
+  if(typeof _docPrint === "function") _docPrint({ title: _bsSchTitle(), html: h, key: "gm_bsSch", xl: "bsInSchXl()" });
+}
+function bsInSchXl(){
+  if(typeof XLSX === "undefined") return toast("엑셀 도구를 못 불러왔어요", true);
+  var R = _bsSchRows(BS.schFrom), aoa = [[_bsSchTitle()], [], ["차", "입고 날짜", "요일", "품목", "수량 (상자)", "차 합계"]], tot = {}, all = 0;
+  R.forEach(function(d){ d.list.forEach(function(x, j){ aoa.push([j ? "" : d.no + "차", j ? "" : d.dt, j ? "" : _bsWd(d.dt), _bsLbl(x.k), x.q, j ? "" : d.qty]); tot[x.k] = (tot[x.k] || 0) + x.q; }); all += d.qty; });
+  aoa.push([]); Object.keys(tot).sort(function(a, b){ return _bsMi(a) - _bsMi(b); }).forEach(function(k, j){ aoa.push([j ? "" : "품목별 합계", "", "", _bsLbl(k), tot[k], j ? "" : all]); });
+  var ws = XLSX.utils.aoa_to_sheet(aoa); ws["!cols"] = [{ wch: 8 }, { wch: 12 }, { wch: 6 }, { wch: 16 }, { wch: 12 }, { wch: 10 }];
+  var wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "입고 일정");
+  XLSX.writeFile(wb, "부세_입고일정" + (BS.schFrom ? "_" + BS.schFrom : "") + "_" + _bsToday().replace(/-/g, "") + ".xlsx");
+}
+function _bsSchText(){
+  var R = _bsSchRows(BS.schFrom), t = "[" + _bsSchTitle() + "]\n";
+  R.forEach(function(d){ t += d.no + "차 " + _bsMS(d.dt) + " : " + d.list.map(function(x){ return _bsBase(x.k) + " " + _bsW(x.q); }).join(", ") + " (" + _bsW(d.qty) + "상자)\n"; });
+  return t + "\n가문굴비영어조합법인";
+}
+function bsInSchCopy(){
+  var t = _bsSchText();
+  var done = function(){ toast("📋 복사했어요 — 문자·카톡에 붙여넣기"); };
+  if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done).catch(function(){ prompt("아래 글을 복사하세요", t); });
+  else prompt("아래 글을 복사하세요", t);
 }
 // 해동할 때 냉장고 재고가 모자란 작업 { id: {short, busan, dt, item} }
 function _bsShort(){ var m = {}; _bsLedger().forEach(function(e){ if(e.t === "work" && e.fridge < 0) m[e.id] = { short: Math.min(e.qty, -e.fridge), busan: e.busan, dt: e.dt, item: e.item }; }); return m; }
