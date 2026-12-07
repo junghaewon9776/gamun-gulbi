@@ -889,7 +889,7 @@ function makePad(box, h){
   // 칸이 저절로 늘어나는 판: 한 줄 높이 LH, 맨 아래 줄에 닿으면 한 줄 더
   var LH = 115, BASE = Math.max(2, Math.round(h / LH)) * LH, H = BASE;
   box.innerHTML = '<div class="pad"><canvas></canvas><div class="guide"></div></div>'
-    + '<div class="row" style="margin-top:6px;gap:6px;flex-wrap:wrap"><button class="b-warn" style="flex:0 0 auto;font-size:15px;padding:8px 12px">🧽 지우기</button><button class="b-dark" style="flex:0 0 auto;font-size:15px;padding:8px 12px">↩ 한 획 취소</button><button style="flex:0 0 auto;font-size:15px;padding:8px 12px;background:#0369a1">➕ 한 줄 더</button><span class="hint" style="flex:1;margin:0;min-width:120px">크게 써도 괜찮아요 — 아래까지 쓰면 줄이 저절로 늘어나요</span></div>';
+    + '<div class="row" style="margin-top:6px;gap:6px;flex-wrap:wrap"><button class="b-warn" style="flex:0 0 auto;font-size:15px;padding:8px 12px">🧽 지우기</button><button class="b-dark" style="flex:0 0 auto;font-size:15px;padding:8px 12px">↩ 한 획 취소</button><button style="flex:0 0 auto;font-size:15px;padding:8px 12px;background:#0369a1">➕ 한 줄 더</button><button style="flex:0 0 auto;font-size:15px;padding:8px 12px;background:#7c3aed">⬆ 위로</button><span class="hint" style="flex:1;margin:0;min-width:120px">크게 써도 괜찮아요 — 아래까지 쓰면 줄이 저절로 늘어나요 · <b>두 손가락</b>으로 밀면 위아래로 움직여요</span></div>';
   var cv = box.querySelector("canvas"), gd = box.querySelector(".guide"), btn = box.querySelectorAll("button");
   var dpr = window.devicePixelRatio || 1, ctx = null, strokes = [], cur = null, img = null, W = 300, grew = false;
   function size(){ W = cv.clientWidth || 300; cv.style.height = H+"px"; cv.width = W*dpr; cv.height = H*dpr; ctx = cv.getContext("2d"); ctx.setTransform(dpr,0,0,dpr,0,0); redraw(); }
@@ -909,9 +909,17 @@ function makePad(box, h){
   function showBottom(){ if(!grew) return; grew = false; var r = cv.getBoundingClientRect(); if(r.bottom > window.innerHeight - 10) window.scrollBy({ top: r.bottom - window.innerHeight + 70, behavior: "smooth" }); }
   function pos(e){ var r = cv.getBoundingClientRect(); return [e.clientX-r.left, e.clientY-r.top]; }
   function near(y){ if(y > H - LH * 0.4) grow(); }
-  cv.addEventListener("pointerdown", function(e){ e.preventDefault(); if(!ctx) size(); try{ cv.setPointerCapture(e.pointerId); }catch(x){} cur = [pos(e)]; strokes.push(cur); pen(); ctx.beginPath(); ctx.moveTo(cur[0][0], cur[0][1]); ctx.lineTo(cur[0][0]+0.1, cur[0][1]); ctx.stroke(); near(cur[0][1]); });
-  cv.addEventListener("pointermove", function(e){ if(!cur) return; e.preventDefault(); var a = cur[cur.length-1], b = pos(e); cur.push(b); pen(); ctx.beginPath(); ctx.moveTo(a[0],a[1]); ctx.lineTo(b[0],b[1]); ctx.stroke(); near(b[1]); });
-  ["pointerup","pointercancel","pointerleave"].forEach(function(ev){ cv.addEventListener(ev, function(){ if(cur){ cur = null; showBottom(); } }); });
+  // 두 손가락 = 화면 움직이기 (쓰던 획은 취소)
+  var touches = {}, scr = null;
+  function avgY(){ var k = Object.keys(touches), t = 0; k.forEach(function(i){ t += touches[i]; }); return k.length ? t / k.length : 0; }
+  cv.addEventListener("pointerdown", function(e){ touches[e.pointerId] = e.clientY;
+    if(Object.keys(touches).length >= 2){ e.preventDefault(); if(cur){ strokes.splice(strokes.indexOf(cur), 1); cur = null; redraw(); } scr = avgY(); try{ cv.setPointerCapture(e.pointerId); }catch(x){} return; }
+    if(scr !== null) return;
+    e.preventDefault(); if(!ctx) size(); try{ cv.setPointerCapture(e.pointerId); }catch(x){} cur = [pos(e)]; strokes.push(cur); pen(); ctx.beginPath(); ctx.moveTo(cur[0][0], cur[0][1]); ctx.lineTo(cur[0][0]+0.1, cur[0][1]); ctx.stroke(); near(cur[0][1]); });
+  cv.addEventListener("pointermove", function(e){ if(touches[e.pointerId] != null) touches[e.pointerId] = e.clientY;
+    if(scr !== null){ e.preventDefault(); var y = avgY(); window.scrollBy(0, scr - y); scr = y; return; }
+    if(!cur) return; e.preventDefault(); var a = cur[cur.length-1], b = pos(e); cur.push(b); pen(); ctx.beginPath(); ctx.moveTo(a[0],a[1]); ctx.lineTo(b[0],b[1]); ctx.stroke(); near(b[1]); });
+  ["pointerup","pointercancel","pointerleave"].forEach(function(ev){ cv.addEventListener(ev, function(e){ if(ev === "pointerleave" && scr !== null) return; delete touches[e.pointerId]; if(scr !== null){ if(!Object.keys(touches).length) scr = null; else scr = avgY(); return; } if(cur){ cur = null; showBottom(); } }); });
   var api = {
     size: size,
     clear: function(){ strokes = []; img = null; H = BASE; size(); fitGuide(); },
@@ -924,6 +932,7 @@ function makePad(box, h){
   btn[0].onclick = function(){ api.clear(); };
   btn[1].onclick = function(){ strokes.pop(); redraw(); };
   btn[2].onclick = function(){ grow(); showBottom(); };
+  btn[3].onclick = function(){ var r = box.getBoundingClientRect(); window.scrollBy({ top: r.top - 70, behavior: "smooth" }); };
   window.addEventListener("resize", function(){ if(box.offsetParent){ size(); fitGuide(); } });
   return api;
 }
