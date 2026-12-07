@@ -101,7 +101,7 @@ function kGo(){
     if(done) return; done = true; KC.going = false;
     var g = document.getElementById("kGoing"); if(g && g.remove) g.remove();
     // 서버가 안 돼도 공부는 하게 — 이 폰에 저장했다가 다음에 합쳐서 올라감
-    try { pickName(i); kDailyMark(); } catch(e){ alert("화면을 못 열었어요: " + (e.message || e)); }
+    try { pickName(i); kDailyMark(); kGradedOn(); } catch(e){ alert("화면을 못 열었어요: " + (e.message || e)); }
     if(err) kErrBar(String((err && (err.code || err.message)) || err));
   };
   setTimeout(function(){ enter("시간 초과"); }, 8000);
@@ -240,7 +240,50 @@ recordScore = function(){
   kLog("test", "받아쓰기 " + lvName(T.key) + " " + x.no + "회차 " + x.score + "점 (" + x.ok + "/" + x.n + ")" + (wrongTxt.length ? "\n❌ " + wrongTxt.slice(0, 5).join(" / ") + (wrongTxt.length > 5 ? " 외 " + (wrongTxt.length - 5) + "개" : "") : " 💯"),
     { key: T.key, no: x.no, score: x.score, ok: x.ok, n: x.n, wrongTxt: wrongTxt, where: x.where });
   kPaper(x);
+  if(T.pid && T.pend) KC.db.ref("/kids/" + KC.uid + "/pend/" + T.pid).remove().catch(function(){});   // 폰에서 바로 채점 → 기다림 목록에서 빼기
 };
+// 📝 다 쓰면 바로 저장 (채점 기다림) — /kids/{uid}/pend/{id} 목록 + /kids/{uid}/paper/{id} 시험지(손글씨)
+function kPend(){
+  if(!KC.uid || !T || !T.qs || !T.pid) return false;
+  var uid = KC.uid, id = T.pid, d = new Date().toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  var P = { key: T.key, lv: lvName(T.key), d: d, at: new Date().toISOString(), n: T.qs.length, where: T.where, diff: T.diff || "", sheet: SHEET || ME,
+    qs: T.qs.map(function(q){ return [q.g, q.i, q.s]; }) };
+  var o = { pend: 1, key: T.key, d: d, where: T.where, q: T.qs.map(function(q){ return q.s; }) };
+  var draws = T.where === "hand" ? (T.draw || []).slice() : [];
+  KC.db.ref("/kids/" + uid + "/pend/" + id).set(JSON.parse(JSON.stringify(P))).catch(function(e){ console.warn("[받아쓰기] 채점 기다림 저장 실패", e); });
+  Promise.all(draws.map(_kShrink)).then(function(img){
+    if(img.length) o.img = img.map(function(v){ return v || ""; });
+    return KC.db.ref("/kids/" + uid + "/paper/" + id).set(JSON.parse(JSON.stringify(o)));
+  }).catch(function(e){ console.warn("[받아쓰기] 시험지 저장 실패", e); });
+  kLog("test", "받아쓰기 " + P.lv + " 다 썼어요 (" + P.n + "문제) — 📝 채점 기다려요", { key: T.key, pend: true, where: T.where });
+  return true;
+}
+// 부모님이 웹에서 채점하면 /kids/{uid}/graded/{id} 에 ⭕❌ → 아이 폰이 받아서 점수·경험치 넣고 지움
+function kGradedOn(){
+  if(!KC.uid) return; var uid = KC.uid;
+  if(KC.gOn === uid){ KC.db.ref("/kids/" + uid + "/graded").once("value").then(function(s){ var v = s.val() || {}; Object.keys(v).forEach(function(id){ kApplyGrade(uid, id, v[id]); }); }).catch(function(){}); return; }   // 다시 들어올 때 못 받은 것
+  KC.gOn = uid;
+  KC.db.ref("/kids/" + uid + "/graded").on("child_added", function(s){ kApplyGrade(uid, s.key, s.val()); }, function(){});
+}
+function kApplyGrade(uid, id, g){
+  var del = function(){ KC.db.ref("/kids/" + uid + "/graded/" + id).remove().catch(function(){}); };
+  if(!g || !g.qs || !g.m || uid !== KC.uid || !ME || ME !== KC.name) return;
+  var R = DB.rec[ME] || {}, have = Object.keys(R).some(function(k){ return (R[k] || []).some(function(x){ return x && x.id === id; }); });
+  if(have) return del();   // 폰에서 이미 채점한 것
+  var qs = kArr(g.qs.map ? g.qs.map(function(q){ return { g: q[0], i: q[1], s: q[2] }; }) : []), m = Array.isArray(g.m) ? g.m : Object.keys(g.m).map(function(k){ return g.m[k]; });
+  var sv = { T: T, MARK: MARK, SAVED: SAVED, SHEET: SHEET };
+  try {
+    T = { qs: qs, key: g.key, diff: g.diff || "normal", where: g.where, pid: id, ans: [], draw: [] };
+    MARK = m.map(function(v){ return !!v; }); SAVED = false; SHEET = g.sheet || ME;
+    _recordScore0();
+    var arr = (DB.rec[ME] || {})[g.key] || [], x = arr[arr.length - 1];
+    if(x && x.id === id){ if(g.d) x.d = g.d; x.by = "부모님"; save(); }
+    if(x) kLog("graded", "받아쓰기 " + (g.lv || lvName(g.key)) + " 채점 결과 " + x.score + "점 (" + x.ok + "/" + x.n + ")", { key: g.key, no: x.no, score: x.score, ok: x.ok, n: x.n });
+    toast("📝 엄마·아빠가 채점했어요! " + (g.lv || "") + " " + (x ? x.score + "점" : ""));
+  } catch(e){ console.warn("[받아쓰기] 채점 받기 실패", e); return; }
+  finally { T = sv.T; MARK = sv.MARK; SAVED = sv.SAVED; SHEET = sv.SHEET; }
+  del();
+}
 // 📝 시험지 남기기 — 문제마다 정답 · 아이가 쓴 것(타자 글자 / 손글씨 그림) · ⭕❌ → /kids/{uid}/paper/{id}
 //   가문굴비 👦 아이들 → 시험 기록지에서 회차를 누르면 보여요. 손글씨는 작게 줄인 그림(JPEG)으로
 function _kShrink(u){
@@ -322,9 +365,9 @@ function _kLiveSnap(){
   var vis = function(id){ var e = $(id); return !!(e && !e.classList.contains("hidden") && e.offsetParent !== null); };
   var o = { v: v, nm: KLIVE_NM[v] || v, lv: (ME && typeof lvName === "function") ? (function(){ try { return lvName(); } catch(e){ return ""; } })() : "" }, pad = null;
   try {
-    if(v === "vType" && KT){ o.n = KT.idx + 1; o.of = KT.qs.length; o.q = KT.qs[KT.idx]; o.a = val("kAns"); o.fb = tx("kFb"); if(vis("kPadBox")) pad = PADK; }
-    else if(v === "vPrac" && PT){ o.n = PT.idx + 1; o.of = PT.qs.length; o.q = PT.qs[PT.idx]; o.a = val("pAns"); o.fb = tx("pFb"); if(vis("pPadBox")) pad = PADP; }
-    else if(v === "vTest" && T){ o.n = T.idx + 1; o.of = T.qs.length; o.q = T.qs[T.idx]; o.where = T.where; o.heard = T.heard[T.idx]; o.max = T.max;
+    if(v === "vType" && KT){ o.n = KT.idx + 1; o.of = KT.qs.length; o.q = (KT.qs[KT.idx] || {}).s || ""; o.a = val("kAns"); o.fb = tx("kFb"); if(vis("kPadBox")) pad = PADK; }
+    else if(v === "vPrac" && PT){ o.n = PT.idx + 1; o.of = PT.qs.length; o.q = (PT.qs[PT.idx] || {}).s || ""; o.a = val("pAns"); o.fb = tx("pFb"); if(vis("pPadBox")) pad = PADP; }
+    else if(v === "vTest" && T){ o.n = T.idx + 1; o.of = T.qs.length; o.q = (T.qs[T.idx] || {}).s || ""; o.where = T.where; o.heard = T.heard[T.idx]; o.max = T.max;
       if(T.where === "screen") o.a = val("tAns"); if(T.where === "hand") pad = PADT; o.fb = tx("tStatus"); }
     else if(v === "vResult") o.fb = tx("rScore");
     else if(v === "vMQuiz" && MQ){ o.q = tx("mqQ"); o.a = MQ.input || ""; o.fb = tx("mqFb"); o.info = tx("mqInfo"); }

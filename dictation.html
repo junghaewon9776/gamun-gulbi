@@ -1100,12 +1100,14 @@ function showResult(){
   MARK = T.qs.map(function(q,k){ return screen ? norm(T.ans[k])===norm(q.s) : null; });
   SAVED = false;
   LOCKED = !screen;   // 종이 시험: 부모님이 열기 전엔 정답 안 보임 (아이가 보고 고치지 않게)
+  // 로그인한 아이: 다 쓰면 바로 서버에 「채점 기다림」으로 저장 → 부모님이 나중에 가문굴비 웹(👦 아이들)에서 채점
+  T.pid = Date.now().toString(36); T.pend = !screen && typeof kPend === "function" && kPend();
   $("saveMarkBtn").classList.toggle("hidden", screen || LOCKED);
   $("rHint").textContent = screen ? "빨간 글자 = 틀리게 쓴 것, 노란 글자 = 빠진 것 (␣ = 띄어쓰기)" : "";
   renderResultList();
   if(screen) recordScore();
   go("vResult");
-  speak(screen ? "끝! 잘했어요!" : "끝! 잘했어요! 이제 부모님께 채점 받아요.", 0.9);
+  speak(screen ? "끝! 잘했어요!" : T.pend ? "끝! 잘했어요! 저장했어요. 다른 문제도 풀어 봐요." : "끝! 잘했어요! 이제 부모님께 채점 받아요.", 0.9);
   $("tPadBox").classList.add("hidden");
 }
 function unlockResult(){
@@ -1119,6 +1121,15 @@ function renderResultList(){
   var screen = T.where==="screen";
   if(LOCKED){
     $("rList").innerHTML = "";
+    if(T.pend){
+      $("rScore").innerHTML = '<div style="background:#ecfdf5;border:3px solid #22c55e;border-radius:14px;padding:22px 14px;margin-top:6px">'
+        + '<div style="font-size:44px">✅</div><div style="font-size:24px;font-weight:900;margin:6px 0">저장했어요!</div>'
+        + '<div style="font-size:16px;color:#475569;margin-bottom:14px">'+T.qs.length+'문제 다 썼어요. 엄마·아빠가 나중에 채점해 줘요.<br>채점이 끝나면 점수랑 경험치가 들어와요 ⭐</div>'
+        + '<button class="b-ok big" onclick="go(\'vLevel\')">▶ 다른 문제 풀러 가기</button>'
+        + '<button class="b-warn" style="margin-top:10px;font-size:15px" onclick="unlockResult()">🔓 지금 바로 채점하기 (부모님)</button></div>';
+      $("retryWrongBtn").disabled = true;
+      return;
+    }
     $("rScore").innerHTML = '<div style="background:#fef9c3;border:3px dashed #eab308;border-radius:14px;padding:22px 14px;margin-top:6px">'
       + '<div style="font-size:44px">🔒</div><div style="font-size:24px;font-weight:900;margin:6px 0">부모님께 채점 받아요</div>'
       + '<div style="font-size:16px;color:#475569;margin-bottom:14px">'+T.qs.length+'문제 다 썼어요! '+(T.where==="hand"?"폰을":"종이를")+' 들고 부모님께 가요.<br>정답은 부모님이 열 수 있어요.</div>'
@@ -1150,7 +1161,7 @@ function recordScore(){
   var wasPassed = T.key!=="wrong" && best(ME, T.key)!=null && best(ME, T.key)>=passScore();
   var r = DB.rec[ME] = DB.rec[ME] || {}, arr = (r[T.key] = r[T.key] || []);
   arr.push({
-    id: Date.now().toString(36),   // 시험지(쓴 답·손글씨) 찾는 번호 — 서버 /kids/{uid}/paper/{id}
+    id: T.pid || Date.now().toString(36),   // 시험지(쓴 답·손글씨) 찾는 번호 — 서버 /kids/{uid}/paper/{id}
     no: arr.length+1,   // 이 급 몇 회차
     d: new Date().toLocaleString("ko-KR",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"}),
     score: sc, n: T.qs.length, ok: ok, diff: T.diff, where: T.where, sheet: SHEET||ME,
@@ -1532,7 +1543,7 @@ function mRetryWrong(){
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
 <script src="firebase-config.js"></script>
-<script src="dict-cloud.js?v=20261113b"></script>
+<script src="dict-cloud.js?v=20261207a"></script>
 <script src="battle.js?v=20261125a"></script>
 </body>
 </html>

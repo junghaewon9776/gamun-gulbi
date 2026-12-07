@@ -11,7 +11,7 @@ var KD_URL = "https://junghaewon9776.github.io/gamun-gulbi/dictation.html";
 function _kdLoad(){
   if(KD_LOADING) return; KD_LOADING = true;
   // /kids 통째로 읽으면 손글씨 시험지(paper)까지 다 받아 와서 느려짐 → 아이마다 필요한 칸만. 시험지는 누를 때 따로
-  var F = ["name", "rec", "log", "xp", "rk", "day", "at"], G = function(p){ return fbDb.ref(p).once("value").then(function(s){ return s.val(); }); };
+  var F = ["name", "rec", "log", "xp", "rk", "day", "at", "pend"], G = function(p){ return fbDb.ref(p).once("value").then(function(s){ return s.val(); }); };
   Promise.all([G("/kids/_board"), G("/kids/_cfg").catch(function(){ return null; })]).then(function(r){
     var ids = {}; Object.keys(r[0] || {}).forEach(function(k){ ids[k] = 1; });
     if(typeof US !== "undefined") Object.keys(US).forEach(function(k){ if(US[k] && US[k].r === "kid") ids[k] = 1; });
@@ -73,6 +73,7 @@ function dKids(){
   h += _kdAcctCard();
   if(ids.length){ _kdLiveOn(ids); h += '<div class="card" id="kdLiveCard" style="margin-bottom:10px">' + _kdLiveInner() + '</div>'; }
   if(!ids.length) return h + '<div class="card" style="padding:30px;text-align:center;color:#94a3b8">아직 로그인해서 공부한 아이가 없어요</div>';
+  h += _kdPendCard(ids);
   // 아이 카드
   h += '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;margin-bottom:10px">';
   ids.forEach(function(k){ var x = KD[k], on = KD_SEL === k, logs = _kdLogs(k), last = logs[0], tests = 0, ok = 0, n = 0;
@@ -350,6 +351,7 @@ function _kdLiveInner(){
       + (on ? '<span style="background:#16a34a;color:#fff;border-radius:99px;padding:2px 9px;font-size:12px;font-weight:800">🟢 지금 하는 중</span>' : '<span style="color:#64748b;font-size:12px">⚪ ' + (L && L.ts ? "쉬는 중 · 마지막 " + _kdLiveAgo(L.ts) : "아직 기록 없음") + '</span>') + '</div>';
     if(L && !L.off && L.v){
       h += '<div style="margin-top:4px;font-weight:800;color:#1e3a8a">' + esc(L.nm || "") + (L.lv ? ' <span style="font-weight:600;color:#475569">· ' + esc(L.lv) + '</span>' : '') + (L.n ? ' <span style="color:#475569">· ' + L.n + ' / ' + L.of + '번</span>' : '') + '</div>';
+      if(L.q && typeof L.q === "object") L.q = L.q.s || "";   // 예전 폰: 문제를 묶음으로 보냄
       if(L.q) h += '<div style="margin-top:6px;font-size:' + (KD_LIVE_BIG ? 24 : 17) + 'px">📖 문제: <b>' + esc(L.q) + '</b></div>';
       if(L.heard != null) h += '<div style="font-size:12.5px;color:#475569">🔊 들은 횟수 ' + L.heard + (L.max < 99 ? ' / ' + L.max : '') + ' · ' + ({ screen: "타자로 쓰는 중", hand: "손글씨로 쓰는 중", paper: "종이에 쓰는 중" }[L.where] || "") + '</div>';
       if(L.a != null && L.v !== "vMQuiz") h += '<div style="margin-top:4px;font-size:' + (KD_LIVE_BIG ? 26 : 18) + 'px;background:#fff;border:2px solid #93c5fd;border-radius:8px;padding:6px 8px;min-height:1.6em">✍️ ' + (L.a ? (L.q ? _kdDiff(L.q, L.a) : esc(L.a)) : '<span style="color:#94a3b8">(아직 안 씀)</span>') + '</div>';
@@ -433,3 +435,59 @@ function kdBtShow(i){
 
 // 고른 데 걸린 초 — 새 앱은 s 를 같이 보냄, 예전 앱이면 고른 시각 − 문제 나온 시각
 function _kdSec(a, R){ var v = a && a.s != null ? a.s : (a && a.t && R && R.qt ? Math.max(0, Math.round((a.t - R.qt) / 100) / 10) : null); return v != null ? " " + v + "초" : ""; }
+
+// ───────── 📝 채점 기다리는 시험 — 아이는 다 쓰면 저장만, 부모님이 여기서 (PC·폰 다 됨) ⭕❌ ─────────
+//   저장하면 /kids/{아이}/graded/{id} 로 보냄 → 아이 폰이 받아서 점수·경험치 넣음 (기록은 아이 폰이 주인이라)
+var KG = null;
+function _kdPendList(ids){
+  var L = [];
+  (ids || _kdKids()).forEach(function(k){ var P = (KD[k] && KD[k].pend) || {}; Object.keys(P).forEach(function(id){ if(P[id]) L.push({ k: k, id: id, p: P[id] }); }); });
+  return L.sort(function(a, b){ return String(a.p.at || "").localeCompare(String(b.p.at || "")); });
+}
+function _kdPendCard(ids){
+  var L = _kdPendList(ids); if(!L.length) return '';
+  var wh = { hand: "✍️ 폰 손글씨", paper: "📄 종이" };
+  return '<div class="card" style="margin-bottom:10px;border:3px solid #f59e0b;background:#fffbeb"><div style="font-size:17px;font-weight:900;margin-bottom:6px">📝 채점할 시험 <span style="background:#dc2626;color:#fff;border-radius:10px;padding:1px 8px;font-size:13px">' + L.length + '</span></div>'
+    + L.map(function(o){ var p = o.p;
+      return '<div onclick="kdGrade(\'' + o.k + '\',\'' + o.id + '\')" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px;border-bottom:1px solid #fde68a;cursor:pointer"><b style="font-size:15px">' + esc((KD[o.k] && KD[o.k].name) || "") + '</b><span style="font-size:14px">' + esc(p.lv || _kdKeyName(p.key)) + '</span><span style="font-size:12px;color:#64748b">' + esc(p.d || "") + ' · ' + (p.n || 0) + '문제 · ' + (wh[p.where] || "") + '</span><span style="margin-left:auto;background:#d97706;color:#fff;border-radius:8px;padding:4px 10px;font-size:13px;font-weight:800">채점하기 ▶</span></div>';
+    }).join("") + '</div>';
+}
+function kdGrade(k, id){
+  var P = ((KD[k] || {}).pend || {})[id]; if(!P) return;
+  KG = { k: k, id: id, P: P, p: null, m: [] };
+  openPopup('<h3>📝 ' + esc((KD[k] || {}).name || "") + ' · ' + esc(P.lv || _kdKeyName(P.key)) + ' <span style="font-weight:400;font-size:13px;color:#64748b">' + esc(P.d || "") + '</span> <button class="close-x" onclick="closePopup()">&times;</button></h3><div id="kgBox" style="padding:20px;text-align:center;color:#64748b">📡 시험지 불러오는 중...</div>', 560);
+  fbDb.ref("/kids/" + k + "/paper/" + id).once("value").then(function(s){ if(!KG || KG.id !== id) return; KG.p = s.val() || {}; _kgDraw(); })
+    .catch(function(e){ var b = document.getElementById("kgBox"); if(b) b.innerHTML = "못 불러왔어요: " + esc(e.message); });
+}
+function _kgQs(){ var q = KG.P.qs || []; return (Array.isArray(q) ? q : Object.keys(q).map(function(i){ return q[i]; })).map(function(x){ return Array.isArray(x) ? x : [x[0], x[1], x[2]]; }); }
+function _kgDraw(){
+  var b = document.getElementById("kgBox"); if(!b || !KG) return;
+  var Q = _kgQs(), img = KG.p.img || [], n = Q.length, ok = KG.m.filter(function(v){ return v === 1; }).length, done = Q.every(function(q, j){ return KG.m[j] === 1 || KG.m[j] === 0; });
+  b.style.cssText = "text-align:left";
+  var h = '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:8px;font-size:13px;color:#475569">' + (KG.P.where === "paper" ? "📄 종이에 쓴 시험 — 종이를 보면서 채점해요" : "✍️ 아이가 쓴 글씨와 정답을 비교해요") + '<button class="btn" style="margin-left:auto;background:#15803d;color:#fff;font-weight:800" onclick="kgAll()">⭕ 모두 맞음</button></div>';
+  h += '<div style="max-height:58vh;overflow:auto">';
+  Q.forEach(function(q, j){ var v = KG.m[j];
+    h += '<div style="border:2px solid ' + (v === 1 ? "#86efac" : v === 0 ? "#fca5a5" : "#e2e8f0") + ';border-radius:10px;padding:8px;margin-bottom:8px;background:' + (v === 0 ? "#fff7f7" : "#fff") + '">'
+      + '<div style="display:flex;gap:6px;align-items:center"><span style="color:#64748b;font-size:13px;white-space:nowrap">' + (j + 1) + '번</span><b style="flex:1;font-size:16px;word-break:keep-all">' + esc(q[2]) + '</b>'
+      + '<button onclick="kgMark(' + j + ',1)" style="border:2px solid #15803d;background:' + (v === 1 ? "#15803d" : "#fff") + ';color:' + (v === 1 ? "#fff" : "#15803d") + ';border-radius:8px;font-size:17px;font-weight:900;padding:3px 10px;cursor:pointer">⭕</button>'
+      + '<button onclick="kgMark(' + j + ',0)" style="border:2px solid #b91c1c;background:' + (v === 0 ? "#b91c1c" : "#fff") + ';color:' + (v === 0 ? "#fff" : "#b91c1c") + ';border-radius:8px;font-size:17px;font-weight:900;padding:3px 10px;cursor:pointer">❌</button></div>'
+      + (KG.P.where === "hand" ? '<div style="margin-top:6px">' + (img[j] ? '<img src="' + img[j] + '" alt="쓴 글씨" style="width:100%;max-width:480px;border:2px solid #fbbf24;border-radius:8px;background:#fff">' : '<span style="color:#94a3b8">(안 썼어요)</span>') + '</div>' : '')
+      + '</div>'; });
+  h += '</div><div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap"><b style="font-size:16px">' + (done ? Math.round(ok / n * 100) + '점 (' + ok + ' / ' + n + ')' : '⭕❌ ' + KG.m.filter(function(v){ return v === 0 || v === 1; }).length + ' / ' + n) + '</b>'
+    + '<button class="btn" style="margin-left:auto;background:' + (done ? "#1d4ed8" : "#94a3b8") + ';color:#fff;font-weight:900" ' + (done ? '' : 'disabled ') + 'onclick="kgSave()">💾 채점 저장</button></div>';
+  b.innerHTML = h;
+}
+function kgMark(j, v){ if(!KG) return; KG.m[j] = v; var sc = document.querySelector("#kgBox > div[style*='max-height']"), y = sc ? sc.scrollTop : 0; _kgDraw(); sc = document.querySelector("#kgBox > div[style*='max-height']"); if(sc) sc.scrollTop = y; }
+function kgAll(){ if(!KG) return; _kgQs().forEach(function(q, j){ if(KG.m[j] !== 0) KG.m[j] = 1; }); _kgDraw(); }
+function kgSave(){
+  if(!KG) return; var Q = _kgQs(), n = Q.length;
+  if(!Q.every(function(q, j){ return KG.m[j] === 1 || KG.m[j] === 0; })) return toast("⭕❌ 를 다 눌러 주세요", true);
+  var m = Q.map(function(q, j){ return KG.m[j]; }), ok = m.filter(function(v){ return v === 1; }).length, sc = Math.round(ok / n * 100), k = KG.k, id = KG.id;
+  var up = {};
+  up["graded/" + id] = JSON.parse(JSON.stringify(Object.assign({}, KG.P, { m: m, score: sc, ok: ok, gat: new Date().toISOString(), by: (typeof ME !== "undefined" && ME && ME.id) || "" })));
+  up["pend/" + id] = null; up["paper/" + id + "/m"] = m; up["paper/" + id + "/score"] = sc; up["paper/" + id + "/pend"] = null;
+  fbDb.ref("/kids/" + k).update(up).then(function(){
+    if(KD[k] && KD[k].pend) delete KD[k].pend[id];
+    closePopup(); KG = null; toast("💾 채점 저장 — " + sc + "점 · 아이 폰에 점수·경험치가 들어가요"); draw();
+  }).catch(function(e){ toast("저장 실패: " + e.message, true); });
+}
