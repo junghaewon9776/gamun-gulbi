@@ -346,7 +346,23 @@ function _kdLiveOn(ids){
   if(!KD_BT_ON){ KD_BT_ON = 1; fbDb.ref("/kids/_battle").on("value", function(s){ KD_BT = s.val() || {}; _kdLivePaint(); }, function(){}); }
   if(!KD_LIVE_T) KD_LIVE_T = setInterval(function(){ if(CTAB === "kids") _kdLivePaint(); }, 5000);
 }
-function _kdLivePaint(){ var el = document.getElementById("kdLiveCard"); if(el) el.innerHTML = _kdLiveInner(); }
+function _kdLivePaint(){ var el = document.getElementById("kdLiveCard"); if(el) el.innerHTML = _kdLiveInner(); var m = document.getElementById("kgLive"); if(m) m.innerHTML = _kdLiveMini(); }
+// 📱 채점 창 맨 위 작은 관전 줄 — 지금 하는 아이만 한 줄씩, 누르면 그 아이 손글씨·답 펼치기
+var KD_MINI = "";
+function kdMini(k){ KD_MINI = KD_MINI === k ? "" : k; _kdLivePaint(); }
+function _kdLiveMini(){
+  var now = Date.now(), L0 = _kdKids().filter(function(k){ var L = KD_LIVE[k]; return L && !L.off && L.ts && now - L.ts < 45000 && L.v; });
+  if(!L0.length) return '<div style="font-size:12px;color:#94a3b8;padding:2px 0">👀 지금 공부하는 아이 없음</div>';
+  return L0.map(function(k){ var L = KD_LIVE[k], q = L.q && typeof L.q === "object" ? L.q.s : L.q, op = KD_MINI === k;
+    var h = '<div onclick="kdMini(\'' + k + '\')" style="cursor:pointer;display:flex;gap:6px;align-items:center;font-size:13px;padding:4px 6px;border-radius:8px;background:' + (op ? "#dcfce7" : "#f0fdf4") + ';margin-bottom:3px"><span>🟢</span><b>' + esc((KD[k] && KD[k].name) || k) + '</b><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#1e3a8a">' + esc(L.nm || "") + (L.n ? ' · ' + L.n + '/' + L.of + '번' : '') + '</span><span style="color:#64748b;font-size:11px">' + (op ? "▲ 접기" : "▼ 보기") + '</span></div>';
+    if(op){
+      if(q) h += '<div style="font-size:15px;margin:2px 4px">📖 <b>' + esc(q) + '</b></div>';
+      if(L.a) h += '<div style="font-size:15px;margin:2px 4px;background:#fff;border:1px solid #93c5fd;border-radius:6px;padding:3px 6px">✍️ ' + (q ? _kdDiff(q, L.a) : esc(L.a)) + '</div>';
+      if(L.img) h += '<img src="' + L.img + '" alt="쓰는 글씨" style="width:100%;max-width:420px;border:2px solid #fbbf24;border-radius:8px;background:#fff;margin:2px 0 4px">';
+      if(L.fb) h += '<div style="font-size:12px;color:#334155;margin:0 4px 4px">💬 ' + esc(L.fb) + '</div>';
+    }
+    return h; }).join("");
+}
 function _kdLiveAgo(ts){ var s = Math.round((Date.now() - ts) / 1000); return s < 60 ? s + "초 전" : s < 3600 ? Math.round(s / 60) + "분 전" : _kdTime(new Date(ts).toISOString()); }
 function kdLiveBig(k){ KD_LIVE_BIG = KD_LIVE_BIG === k ? "" : k; _kdLivePaint(); }
 function _kdLiveInner(){
@@ -470,13 +486,13 @@ function kdRegrade(){
   var P = { key: o.key, lv: _kdKeyName(o.key), d: r.d || p.d || "", n: q.length, where: p.where, diff: r.diff || "", sheet: r.sheet || "",
     qs: q.map(function(t, j){ var x = res[j] || []; return [x[0] != null ? x[0] : "", x[1] != null ? x[1] : j + 1, t]; }) };
   KG = { k: o.k, id: r.id, P: P, p: p, m: q.map(function(t, j){ return m0a[j] ? 1 : 0; }), re: true, old: r.score };
-  openPopup('<h3>✏️ 채점 고치기 · ' + esc((KD[o.k] || {}).name || "") + ' · ' + esc(P.lv) + ' ' + (r.no || "") + '회 <span style="font-weight:400;font-size:13px;color:#64748b">' + esc(P.d) + ' · 지금 ' + (r.score || 0) + '점</span> <button class="close-x" onclick="closePopup()">&times;</button></h3><div id="kgBox"></div>', 560);
+  openPopup('<h3>✏️ 채점 고치기 · ' + esc((KD[o.k] || {}).name || "") + ' · ' + esc(P.lv) + ' ' + (r.no || "") + '회 <span style="font-weight:400;font-size:13px;color:#64748b">' + esc(P.d) + ' · 지금 ' + (r.score || 0) + '점</span> <button class="close-x" onclick="closePopup()">&times;</button></h3><div id="kgLive" style="margin-bottom:6px">' + _kdLiveMini() + '</div><div id="kgBox"></div>', 560);
   _kgDraw();
 }
 function kdGrade(k, id){
   var P = ((KD[k] || {}).pend || {})[id]; if(!P) return;
   KG = { k: k, id: id, P: P, p: null, m: [] };
-  openPopup('<h3>📝 ' + esc((KD[k] || {}).name || "") + ' · ' + esc(P.lv || _kdKeyName(P.key)) + ' <span style="font-weight:400;font-size:13px;color:#64748b">' + esc(P.d || "") + '</span> <button class="close-x" onclick="closePopup()">&times;</button></h3><div id="kgBox" style="padding:20px;text-align:center;color:#64748b">📡 시험지 불러오는 중...</div>', 560);
+  openPopup('<h3>📝 ' + esc((KD[k] || {}).name || "") + ' · ' + esc(P.lv || _kdKeyName(P.key)) + ' <span style="font-weight:400;font-size:13px;color:#64748b">' + esc(P.d || "") + '</span> <button class="close-x" onclick="closePopup()">&times;</button></h3><div id="kgLive" style="margin-bottom:6px">' + _kdLiveMini() + '</div><div id="kgBox" style="padding:20px;text-align:center;color:#64748b">📡 시험지 불러오는 중...</div>', 560);
   fbDb.ref("/kids/" + k + "/paper/" + id).once("value").then(function(s){ if(!KG || KG.id !== id) return; KG.p = s.val() || {}; _kgDraw(); })
     .catch(function(e){ var b = document.getElementById("kgBox"); if(b) b.innerHTML = "못 불러왔어요: " + esc(e.message); });
 }
