@@ -425,14 +425,29 @@ var DIFF = {
 };
 // 🎖 계급 (방역코스와 같은 계급표)
 var RANKS = [
-  { name:'이등병', xp:0, icon:'▔' }, { name:'일병', xp:100, icon:'▔▔' }, { name:'상병', xp:250, icon:'▔▔▔' },
-  { name:'병장', xp:450, icon:'▔▔▔▔' }, { name:'하사', xp:700, icon:'∨' }, { name:'중사', xp:1000, icon:'∨∨' },
-  { name:'상사', xp:1400, icon:'∨∨∨' }, { name:'원사', xp:1900, icon:'∨∨∨∨' }, { name:'준위', xp:2500, icon:'◈' },
-  { name:'소위', xp:3200, icon:'◆' }, { name:'중위', xp:4000, icon:'◆◆' }, { name:'대위', xp:5000, icon:'◆◆◆' },
-  { name:'소령', xp:6200, icon:'❖' }, { name:'중령', xp:7600, icon:'❖❖' }, { name:'대령', xp:9200, icon:'❖❖❖' },
-  { name:'준장', xp:11000, icon:'★' }, { name:'소장', xp:13000, icon:'★★' }, { name:'중장', xp:15500, icon:'★★★' },
-  { name:'대장', xp:18500, icon:'★★★★' }, { name:'부원수', xp:22000, icon:'★★★★★' }, { name:'원수', xp:26000, icon:'★★★★★★' }
+  // 2026-12-07 기준 바꿈 (한 달 열심히 ≈ 1~2만): 병사·부사관 쉽게 → 위관 계급마다 약 한 달 → 영관 2~3달 → 별(준장)은 중학교 무렵 → 그 위는 아주 힘들게
+  { name:'이등병', xp:0, icon:'▔' }, { name:'일병', xp:100, icon:'▔▔' }, { name:'상병', xp:300, icon:'▔▔▔' },
+  { name:'병장', xp:600, icon:'▔▔▔▔' }, { name:'하사', xp:1000, icon:'∨' }, { name:'중사', xp:1600, icon:'∨∨' },
+  { name:'상사', xp:2400, icon:'∨∨∨' }, { name:'원사', xp:3400, icon:'∨∨∨∨' }, { name:'준위', xp:5000, icon:'◈' },
+  { name:'소위', xp:8000, icon:'◆' }, { name:'중위', xp:20000, icon:'◆◆' }, { name:'대위', xp:35000, icon:'◆◆◆' },
+  { name:'소령', xp:60000, icon:'❖' }, { name:'중령', xp:95000, icon:'❖❖' }, { name:'대령', xp:140000, icon:'❖❖❖' },
+  { name:'준장', xp:250000, icon:'★' }, { name:'소장', xp:400000, icon:'★★' }, { name:'중장', xp:600000, icon:'★★★' },
+  { name:'대장', xp:900000, icon:'★★★★' }, { name:'부원수', xp:1300000, icon:'★★★★★' }, { name:'원수', xp:2000000, icon:'★★★★★★' }
 ];
+var RANK_VER = 2;   // 기준 바꾸면 올림 → 아이마다 한 번 안내
+function rankNotice(){
+  if(!ME) return; DB.rkv = DB.rkv || {}; if(DB.rkv[ME] === RANK_VER) return;
+  var first = !xpOf(ME); DB.rkv[ME] = RANK_VER; save(); if(first) return;
+  var r = RANKS[rankIdx(xpOf(ME))], nx = RANKS[rankIdx(xpOf(ME)) + 1];
+  var box = document.createElement("div");
+  box.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:46;display:flex;align-items:center;justify-content:center;padding:14px";
+  box.innerHTML = '<div style="background:#fff;color:#0f172a;border-radius:16px;padding:18px;max-width:460px;border:4px solid #facc15;text-align:center">'
+    + '<div style="font-size:22px;font-weight:900;margin-bottom:8px">🎖 계급 기준이 바뀌었어요!</div>'
+    + '<div style="font-size:17px;line-height:1.6">진짜 군대처럼 <b>장교·장군은 훨씬 오래</b> 공부해야 올라가요.<br>모은 경험치 <b>' + xpOf(ME) + '점</b>은 그대로예요.<br>지금 계급: <b style="font-size:20px">' + esc(r.name) + '</b>'
+    + (nx ? '<br>다음 ' + esc(nx.name) + '까지 <b>' + (nx.xp - xpOf(ME)) + '점</b>' : '') + '<br>⭐ 별은 아주 열심히 한 사람만 달 수 있어요!</div>'
+    + '<button class="b-ok" style="margin-top:12px;font-size:18px" onclick="this.closest(\'div[style*=fixed]\').remove()">알겠어요 💪</button></div>';
+  document.body.appendChild(box);
+}
 // 경험치 규칙 — 연습은 하루 한도(같은 급·같은 단계)를 둬서 같은 것만 반복해 올리지 못하게
 var XP = { daily:15, listenAll:10, typeOne:3, pracOne:4, testTake:20, testPerOk:5, perfect:50, firstPass:100, allPerfect:300, dayCap:60 };
 // 🎖 계급 오르는 속도: 상사 전까지는 쭉쭉(×2) · 상사부터는 100점을 쌓아야 (100점 아니면 ×0.5, 100점 보너스 ×3)
@@ -494,7 +509,7 @@ function go(id){
   $("subTitle").textContent = (ME && id!=="vName" && id!=="vBoard" && id!=="vSet") ? (sheetOf(SHEET||ME).title || (SHEET||ME)+" 급수표") : "아이마다 자기 급수표로 공부해요";
   window.scrollTo(0,0);
   if(id==="vName") renderNames();
-  if(id==="vLevel") renderLevels();
+  if(id==="vLevel"){ renderLevels(); setTimeout(rankNotice, 600); }
   if(id==="vMode") renderSteps();
   if(id==="vMine") renderMine();
   if(id==="vBoard") renderBoard();
