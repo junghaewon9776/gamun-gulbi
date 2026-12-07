@@ -886,36 +886,45 @@ function typeMove(d){
 
 // ───────── ✍️ 손글씨 판 (손가락으로 쓰기) ─────────
 function makePad(box, h){
+  // 칸이 저절로 늘어나는 판: 한 줄 높이 LH, 맨 아래 줄에 닿으면 한 줄 더
+  var LH = 115, BASE = Math.max(2, Math.round(h / LH)) * LH, H = BASE;
   box.innerHTML = '<div class="pad"><canvas></canvas><div class="guide"></div></div>'
-    + '<div class="row" style="margin-top:6px;gap:6px"><button class="b-warn" style="flex:0 0 auto;font-size:15px;padding:8px 12px">🧽 지우기</button><button class="b-dark" style="flex:0 0 auto;font-size:15px;padding:8px 12px">↩ 한 획 취소</button><span class="hint" style="flex:1;margin:0">손가락으로 또박또박 써요</span></div>';
+    + '<div class="row" style="margin-top:6px;gap:6px;flex-wrap:wrap"><button class="b-warn" style="flex:0 0 auto;font-size:15px;padding:8px 12px">🧽 지우기</button><button class="b-dark" style="flex:0 0 auto;font-size:15px;padding:8px 12px">↩ 한 획 취소</button><button style="flex:0 0 auto;font-size:15px;padding:8px 12px;background:#0369a1">➕ 한 줄 더</button><span class="hint" style="flex:1;margin:0;min-width:120px">크게 써도 괜찮아요 — 아래까지 쓰면 줄이 저절로 늘어나요</span></div>';
   var cv = box.querySelector("canvas"), gd = box.querySelector(".guide"), btn = box.querySelectorAll("button");
-  var dpr = window.devicePixelRatio || 1, ctx = null, strokes = [], cur = null, img = null, W = 300;
-  function size(){ W = cv.clientWidth || 300; cv.style.height = h+"px"; cv.width = W*dpr; cv.height = h*dpr; ctx = cv.getContext("2d"); ctx.setTransform(dpr,0,0,dpr,0,0); redraw(); }
+  var dpr = window.devicePixelRatio || 1, ctx = null, strokes = [], cur = null, img = null, W = 300, grew = false;
+  function size(){ W = cv.clientWidth || 300; cv.style.height = H+"px"; cv.width = W*dpr; cv.height = H*dpr; ctx = cv.getContext("2d"); ctx.setTransform(dpr,0,0,dpr,0,0); redraw(); }
   function pen(){ ctx.strokeStyle = "#111827"; ctx.lineWidth = 5; ctx.lineCap = "round"; ctx.lineJoin = "round"; }
   function redraw(){
     if(!ctx) return;
-    ctx.clearRect(0,0,W,h);
-    ctx.strokeStyle = "#e5e7eb"; ctx.lineWidth = 1;
-    [h/3, h*2/3].forEach(function(y){ ctx.beginPath(); ctx.moveTo(8,y); ctx.lineTo(W-8,y); ctx.stroke(); });
-    if(img && img.complete) ctx.drawImage(img, 0, 0, W, h);
+    ctx.clearRect(0,0,W,H);
+    ctx.lineWidth = 1;
+    for(var y = LH; y < H; y += LH){ ctx.strokeStyle = "#d1d5db"; ctx.beginPath(); ctx.moveTo(8,y); ctx.lineTo(W-8,y); ctx.stroke(); }
+    if(img && img.complete && img.naturalWidth) ctx.drawImage(img, 0, 0, W, W * img.naturalHeight / img.naturalWidth);
     pen();
     strokes.forEach(function(sk){ ctx.beginPath(); sk.forEach(function(pt,i){ i ? ctx.lineTo(pt[0],pt[1]) : ctx.moveTo(pt[0],pt[1]); }); if(sk.length===1) ctx.lineTo(sk[0][0]+0.1, sk[0][1]); ctx.stroke(); });
   }
+  function grow(n){ H += LH * (n || 1); grew = true; size(); }
+  function fitGuide(){ if(!gd.textContent) return; var need = Math.ceil((gd.scrollHeight - 4) / LH) * LH; if(need > H){ H = need; size(); } }
+  // 다 쓰고 손 떼면 늘어난 줄이 보이게 내려 주기
+  function showBottom(){ if(!grew) return; grew = false; var r = cv.getBoundingClientRect(); if(r.bottom > window.innerHeight - 10) window.scrollBy({ top: r.bottom - window.innerHeight + 70, behavior: "smooth" }); }
   function pos(e){ var r = cv.getBoundingClientRect(); return [e.clientX-r.left, e.clientY-r.top]; }
-  cv.addEventListener("pointerdown", function(e){ e.preventDefault(); if(!ctx) size(); try{ cv.setPointerCapture(e.pointerId); }catch(x){} cur = [pos(e)]; strokes.push(cur); pen(); ctx.beginPath(); ctx.moveTo(cur[0][0], cur[0][1]); ctx.lineTo(cur[0][0]+0.1, cur[0][1]); ctx.stroke(); });
-  cv.addEventListener("pointermove", function(e){ if(!cur) return; e.preventDefault(); var a = cur[cur.length-1], b = pos(e); cur.push(b); pen(); ctx.beginPath(); ctx.moveTo(a[0],a[1]); ctx.lineTo(b[0],b[1]); ctx.stroke(); });
-  ["pointerup","pointercancel","pointerleave"].forEach(function(ev){ cv.addEventListener(ev, function(){ cur = null; }); });
+  function near(y){ if(y > H - LH * 0.4) grow(); }
+  cv.addEventListener("pointerdown", function(e){ e.preventDefault(); if(!ctx) size(); try{ cv.setPointerCapture(e.pointerId); }catch(x){} cur = [pos(e)]; strokes.push(cur); pen(); ctx.beginPath(); ctx.moveTo(cur[0][0], cur[0][1]); ctx.lineTo(cur[0][0]+0.1, cur[0][1]); ctx.stroke(); near(cur[0][1]); });
+  cv.addEventListener("pointermove", function(e){ if(!cur) return; e.preventDefault(); var a = cur[cur.length-1], b = pos(e); cur.push(b); pen(); ctx.beginPath(); ctx.moveTo(a[0],a[1]); ctx.lineTo(b[0],b[1]); ctx.stroke(); near(b[1]); });
+  ["pointerup","pointercancel","pointerleave"].forEach(function(ev){ cv.addEventListener(ev, function(){ if(cur){ cur = null; showBottom(); } }); });
   var api = {
     size: size,
-    clear: function(){ strokes = []; img = null; redraw(); },
+    clear: function(){ strokes = []; img = null; H = BASE; size(); fitGuide(); },
     empty: function(){ return !strokes.length && !img; },
     url: function(){ return cv.toDataURL("image/png"); },
-    load: function(u){ strokes = []; img = new Image(); img.onload = redraw; img.src = u; },
-    guide: function(t){ t = t || ""; var L = t.length; gd.style.fontSize = (L<=3?72:L<=6?54:L<=10?40:L<=14?32:26)+"px"; gd.textContent = t; }
+    load: function(u){ strokes = []; img = new Image(); img.onload = function(){ var need = Math.round(W * img.naturalHeight / img.naturalWidth); if(need > H){ H = Math.ceil(need / LH) * LH; size(); } else redraw(); }; img.src = u; },
+    // 따라 쓰기 연한 글씨: 줄마다 크게 (아이 글씨 크기에 맞춤)
+    guide: function(t){ t = t || ""; gd.style.cssText = "display:block;text-align:left;font-size:" + Math.round(LH * 0.62) + "px;line-height:" + LH + "px;padding:0 10px"; gd.textContent = t; if(!strokes.length && !img) H = BASE; size(); fitGuide(); }
   };
   btn[0].onclick = function(){ api.clear(); };
   btn[1].onclick = function(){ strokes.pop(); redraw(); };
-  window.addEventListener("resize", function(){ if(box.offsetParent) size(); });
+  btn[2].onclick = function(){ grow(); showBottom(); };
+  window.addEventListener("resize", function(){ if(box.offsetParent){ size(); fitGuide(); } });
   return api;
 }
 var PADK = makePad($("kPadBox"), 230), PADP = makePad($("pPadBox"), 230), PADT = makePad($("tPadBox"), 250);
