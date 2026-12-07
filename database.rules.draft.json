@@ -159,7 +159,22 @@
       },
       "$uid": {
         ".read": "auth != null && auth.token.sys === 'gamun' && auth.token.r === 'kid' && auth.uid === $uid",
-        ".write": "auth != null && auth.token.sys === 'gamun' && auth.token.r === 'kid' && auth.uid === $uid"
+        ".write": "auth != null && auth.token.sys === 'gamun' && auth.token.r === 'kid' && auth.uid === $uid",
+        "graded": {
+          "$id": {
+            ".write": "auth != null && auth.token.sys === 'gamun' && (auth.token.r === 'super' || auth.token.r === 'admin')"
+          }
+        },
+        "pend": {
+          "$id": {
+            ".write": "auth != null && auth.token.sys === 'gamun' && (auth.token.r === 'super' || auth.token.r === 'admin')"
+          }
+        },
+        "paper": {
+          "$id": {
+            ".write": "auth != null && auth.token.sys === 'gamun' && (auth.token.r === 'super' || auth.token.r === 'admin')"
+          }
+        }
       },
       "_battle": {
         ".read": "auth != null && auth.token.sys === 'gamun'",
