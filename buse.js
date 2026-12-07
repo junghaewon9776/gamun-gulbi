@@ -779,7 +779,7 @@ function bsZoneSave(){
 
 // ── 새 시즌 ──
 function bsNewSeason(){
-  var ss = _bsSeasons(), rs = _bsRealSeasons(), last = rs[rs.length - 1], nx = String(last ? +last + 1 : new Date().getFullYear() + 1);
+  var ss = _bsSeasons(), rs = _bsRealSeasons(), last = rs[rs.length - 1], nx = String(last && parseInt(last, 10) ? parseInt(last, 10) + 1 : new Date().getFullYear() + 1);
   var s = prompt("새 시즌 이름 (년도, 예: " + nx + ")\n" + (last ? last + " 시즌의 품목(품명·상자 kg)과 건조장 구역을 그대로 가져와요 — 발주·입고·작업은 비어서 시작" : ""), nx);
   if(s == null) return; s = s.trim();
   if(!/^\d{4}$/.test(s)) return toast("년도 4자리로 넣어 주세요 (예: " + nx + ")", true);
