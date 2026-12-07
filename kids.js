@@ -5,6 +5,7 @@
 //   아이 계정 = /main/Users 의 역할 "kid" (아이디 = 이름) — 로그인은 가문굴비와 같은 로그인 도우미
 //   읽기: 가문굴비 최고관리자·관리자만 (DB 규칙)
 // ============================================================================
+var KD_AT = 0;   // 기록 불러온 때 — 1분 지나면 아이들 탭 열 때 새로
 var KD = null, KD_LOADING = false, KD_SEL = "", KD_TAB = "rec", KD_RECVIEW = "new";   // 기록지 보기: new=최신순 / lv=단계별
 var KD_URL = "https://junghaewon9776.github.io/gamun-gulbi/dictation.html";
 
@@ -21,7 +22,7 @@ function _kdLoad(){
         var x = {}, any = false; F.forEach(function(f, i){ if(v[i] != null){ x[f] = v[i]; any = true; } }); if(any) out[k] = x;
       });
     })).then(function(){ return out; });
-  }).then(function(o){ KD_LOADING = false; KD = o; Object.keys(KD).forEach(function(k){ if(KD[k] && k.charAt(0) !== "_" && typeof US !== "undefined" && US[k] && US[k].nm) KD[k].name = US[k].nm; }); if(CTAB === "kids") draw(); })
+  }).then(function(o){ KD_LOADING = false; KD = o; KD_AT = Date.now(); Object.keys(KD).forEach(function(k){ if(KD[k] && k.charAt(0) !== "_" && typeof US !== "undefined" && US[k] && US[k].nm) KD[k].name = US[k].nm; }); if(CTAB === "kids") draw(); })
     .catch(function(e){ KD_LOADING = false; KD = {}; toast("아이들 기록을 못 읽었어요: " + e.message, true); });
 }
 // 📝 시험지 보기 — 회차를 누르면: 문제마다 정답 · 아이가 쓴 것(타자 글자 / 손글씨) · ⭕❌
@@ -67,6 +68,7 @@ function _kdTime(t){ try { return new Date(t).toLocaleString("ko-KR", { month: "
 
 function dKids(){
   if(!KD){ _kdLoad(); return _kdAcctCard() + '<div class="card"><div class="mut">📡 아이들 기록 불러오는 중...</div></div>'; }
+  if(!KD_LOADING && Date.now() - KD_AT > 60000) _kdLoad();
   var ids = _kdKids(), B = function(bg, l, on, ex){ return '<button class="btn" style="background:' + bg + ';color:#fff;' + (ex || "") + '" onclick="' + on + '">' + l + '</button>'; };
   var h = '<div class="card" style="margin-bottom:10px"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><strong style="font-size:18px">👦 아이들 공부 기록</strong><div style="display:flex;gap:6px;flex-wrap:wrap">' + B("#475569", "🔄 새로", "KD=null;draw()") + B("#2563eb", "✏️ 받아쓰기 열기", "window.open(KD_URL,'_blank')") + B("#7c3aed", "🔔 알림 설정", "kdCfg()") + '</div></div>';
   h += '<div class="mut" style="font-size:12.5px;margin-top:4px">아이가 받아쓰기에서 <b>이름 + 비밀번호</b>로 들어가면 여기 기록이 쌓여요. 시험을 보거나 진급하면 텔레그램으로 알려요.</div></div>';
@@ -130,6 +132,7 @@ function _kdWhen(d){
   var h = +m[4] % 12 + (m[3] === "오후" ? 12 : 0);
   return ((+m[1] * 100 + +m[2]) * 100 + h) * 100 + +m[5];
 }
+function _kdSeen(r){ return r && r.id && (r.where === "hand" || r.where === "screen") ? ' <span style="background:#fef3c7;color:#92400e;border-radius:6px;padding:0 5px;font-size:11px;font-weight:800">' + (r.where === "hand" ? "✍️ 글씨 보기" : "⌨️ 답 보기") + '</span>' : ''; }
 function _kdRecHtml(k, print){
   var x = KD[k], rec = x.rec || {};
   if(!print) KD_RIX = [];
@@ -155,7 +158,7 @@ function _kdRecHtml(k, print){
   // 🕘 최신순 — 어느 과목이든 본 시험 전부, 위가 가장 최근
   h += tbl(["120px", "auto", "60px", "64px", "38%"])
     + '<thead><tr' + (print ? "" : ' style="background:#eff6ff"') + '>' + th("날짜") + th("무슨 시험") + th("점수", "right") + th("맞음", "center") + th("틀린 것") + '</tr></thead><tbody>'
-    + all.map(function(o){ return '<tr' + (print ? '' : _kdRowAttr(k, o.key, o.r)) + '><td style="' + S + 'white-space:nowrap">' + esc(o.r.d || "") + '</td><td style="' + S + 'font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(_kdKeyName(o.key)) + ' <span style="color:#64748b;font-weight:400">' + (o.r.no || "") + '회</span></td>' + scoreTd(o.r) + '<td style="' + S + 'text-align:center">' + (o.r.ok || 0) + '/' + (o.r.n || 0) + '</td><td style="' + S + 'font-size:12px;color:#b91c1c;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + esc(wrongOf(o.key, o.r)) + '">' + esc(wrongOf(o.key, o.r)) + '</td></tr>'; }).join("")
+    + all.map(function(o){ return '<tr' + (print ? '' : _kdRowAttr(k, o.key, o.r)) + '><td style="' + S + 'white-space:nowrap">' + esc(o.r.d || "") + '</td><td style="' + S + 'font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(_kdKeyName(o.key)) + ' <span style="color:#64748b;font-weight:400">' + (o.r.no || "") + '회</span>' + _kdSeen(o.r) + '</td>' + scoreTd(o.r) + '<td style="' + S + 'text-align:center">' + (o.r.ok || 0) + '/' + (o.r.n || 0) + '</td><td style="' + S + 'font-size:12px;color:#b91c1c;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + esc(wrongOf(o.key, o.r)) + '">' + esc(wrongOf(o.key, o.r)) + '</td></tr>'; }).join("")
     + '</tbody></table>';
   return h;
   }
@@ -169,7 +172,7 @@ function _kdRecHtml(k, print){
     h += '<div style="font-weight:800;margin:12px 0 4px">' + esc(_kdKeyName(key)) + ' <span style="font-weight:400;color:#64748b;font-size:12px">' + arr.length + '회 · 최고 ' + Math.max.apply(null, arr.map(function(r){ return r.score || 0; })) + '점</span></div>';
     h += tbl(["60px", "120px", "60px", "64px", "84px", "auto"]) + '<thead><tr' + (print ? "" : ' style="background:#f8fafc"') + '>' + th("회차") + th("날짜") + th("점수", "right") + th("맞음", "center") + th("어디에") + th("틀린 것") + '</tr></thead><tbody>';
     arr.forEach(function(r){
-      h += '<tr' + (print ? '' : _kdRowAttr(k, key, r)) + '><td style="' + S + '">' + (r.no || "") + '회</td><td style="' + S + 'white-space:nowrap">' + esc(r.d || "") + '</td>' + scoreTd(r) + '<td style="' + S + 'text-align:center">' + (r.ok || 0) + '/' + (r.n || 0) + '</td><td style="' + S + 'font-size:12px">' + esc(where(r)) + '</td><td style="' + S + 'font-size:12px;color:#b91c1c">' + esc(wrongOf(key, r)) + '</td></tr>';
+      h += '<tr' + (print ? '' : _kdRowAttr(k, key, r)) + '><td style="' + S + '">' + (r.no || "") + '회</td><td style="' + S + 'white-space:nowrap">' + esc(r.d || "") + '</td>' + scoreTd(r) + '<td style="' + S + 'text-align:center">' + (r.ok || 0) + '/' + (r.n || 0) + '</td><td style="' + S + 'font-size:12px">' + esc(where(r)) + _kdSeen(r) + '</td><td style="' + S + 'font-size:12px;color:#b91c1c">' + esc(wrongOf(key, r)) + '</td></tr>';
     });
     h += '</tbody></table>';
   });
