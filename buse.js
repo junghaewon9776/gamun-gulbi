@@ -131,6 +131,35 @@ function _bsLedger(){
   });
   return ev;
 }
+// 🚚 배차 여유 — 입고 날짜(차)마다 이 차가 언제까지 와도 작업이 안 막히나
+// 그 날 들어오는 품목마다: 이 차 몫을 빼고 냉장고를 따라가다 처음 모자라는 해동일 하루 전 = 늦어도 이 날
+function _bsSlack(){
+  var S = _bsS(), led = _bsLedger(), g = {};
+  Object.keys(S.inb || {}).forEach(function(id){ var x = S.inb[id]; if(!x.dt) return; var d = g[x.dt] || (g[x.dt] = { dt: x.dt, qty: 0, items: {}, notes: {} }); d.qty += _bsN(x.qty); d.items[x.item] = (d.items[x.item] || 0) + _bsN(x.qty); if(x.note) d.notes[x.note] = 1; });
+  return Object.keys(g).sort().map(function(dt){
+    var d = g[dt], late = null, why = "";
+    Object.keys(d.items).forEach(function(k){
+      var fr = 0, hit = null;
+      led.forEach(function(e){ if(hit || e.item !== k) return; var q = e.qty; if(e.t === "in" && e.dt === dt) q -= Math.min(q, d.items[k]); fr += e.t === "in" ? q : -q; if(e.t === "work" && e.dt >= dt && fr < 0) hit = e.dt; });
+      if(hit){ var l = _bsAdd(hit, -1); if(!late || l < late){ late = l; why = k + " " + _bsMS(hit) + " 해동"; } }
+    });
+    d.late = late; d.why = why; d.slack = late ? _bsDiff(late, dt) : null; return d;
+  });
+}
+function _bsSlackBox(){
+  var L = _bsSlack(); if(!L.length) return "";
+  var h = '<div class="card" style="margin-bottom:10px;padding:0;overflow:hidden"><div style="padding:10px 12px"><b>🚚 배차 여유</b> <span class="mut" style="font-size:12px">— 차(입고 날짜)마다 늦어도 언제까지 와야 작업이 안 막히는지</span></div><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px;min-width:640px"><thead><tr style="background:#ecfeff">';
+  ["입고 날짜", "수량", "싣는 것", "늦어도", "여유", "왜"].forEach(function(x, i){ h += '<th style="padding:7px 6px;border-bottom:2px solid #a5f3fc;white-space:nowrap;text-align:' + (i === 1 ? "right" : "left") + '">' + x + '</th>'; });
+  h += '</tr></thead><tbody>';
+  L.forEach(function(d){
+    var col = d.slack == null ? "#16a34a" : d.slack < 0 ? "#dc2626" : d.slack === 0 ? "#b45309" : "#16a34a";
+    var tag = d.slack == null ? "끝까지 안 막힘" : d.slack < 0 ? "⚠️ " + (-d.slack) + "일 늦음" : d.slack === 0 ? "딱 맞음" : "+" + d.slack + "일 늦춰도 돼요";
+    h += '<tr><td style="padding:6px;border-bottom:1px solid #f1f5f9;white-space:nowrap">' + _bsDH(d.dt) + '</td><td style="padding:6px;border-bottom:1px solid #f1f5f9;text-align:right;font-weight:800">' + _bsW(d.qty) + '</td>';
+    h += '<td style="padding:6px;border-bottom:1px solid #f1f5f9;font-size:12.5px">' + Object.keys(d.items).map(function(k){ return esc(_bsBase(k)) + ' ' + _bsW(d.items[k]); }).join(" · ") + '</td>';
+    h += '<td style="padding:6px;border-bottom:1px solid #f1f5f9;white-space:nowrap;font-weight:800">' + (d.late ? _bsDH(d.late) : '-') + '</td><td style="padding:6px;border-bottom:1px solid #f1f5f9;white-space:nowrap"><span style="background:' + col + ';color:#fff;border-radius:8px;padding:1px 8px;font-weight:800;font-size:12px">' + tag + '</span></td><td style="padding:6px;border-bottom:1px solid #f1f5f9;font-size:12px;color:#475569">' + (d.why ? esc(d.why) + ' 때문' : '') + '</td></tr>';
+  });
+  return h + '</tbody></table></div><div class="mut" style="font-size:11.5px;padding:6px 12px">같은 날 들어오는 걸 한 차로 봐요 · 한 차를 늦추면 그 뒤 차 여유도 바뀌니 하나씩 바꿔 보세요</div></div>';
+}
 // 해동할 때 냉장고 재고가 모자란 작업 { id: {short, busan, dt, item} }
 function _bsShort(){ var m = {}; _bsLedger().forEach(function(e){ if(e.t === "work" && e.fridge < 0) m[e.id] = { short: Math.min(e.qty, -e.fridge), busan: e.busan, dt: e.dt, item: e.item }; }); return m; }
 // 발주보다 더 들어온 품목 (입고 > 발주) — 발주 없이 들어온 것 포함
@@ -531,7 +560,7 @@ function dBsStock(){
   var g = _bsGate(); if(g) return g;
   var can = _bsCan(), sm = _bsSummary(), led = _bsLedger();
   _bsAlertPop();
-  var h = _bsHead("📦 원료 입고·재고", "발주 → 거래처에서 입고 → 작업(해동)은 작업 일정에서 저절로 빠져요") + _bsShortBox() + _bsPubBox() + _bsOrdBox();
+  var h = _bsHead("📦 원료 입고·재고", "발주 → 거래처에서 입고 → 작업(해동)은 작업 일정에서 저절로 빠져요") + _bsShortBox() + _bsPubBox() + _bsOrdBox() + _bsSlackBox();
   // 품목별 요약
   h += '<div class="card" style="padding:0;overflow:hidden;margin-bottom:10px"><div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;flex-wrap:wrap;gap:6px"><b>품목별 현황</b>' + (can ? _bsB("#0e7490", "+ 품목 추가", "bsItemEdit('')") : "") + '</div><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px;min-width:1000px"><thead><tr style="background:#ecfeff">';
   ["품목", "원료 품명 / 작업 품명", "상자 kg", "마리당 g", "총 발주", "입고", "거래처 남은", "작업(해동)", "작업 남은", "냉장고 재고", "실재고", "오차", "총 두름", "키로수", ""].forEach(function(x, i){ h += '<th style="padding:7px 6px;border-bottom:2px solid #a5f3fc;white-space:nowrap;text-align:' + (i < 2 ? "left" : i === 14 ? "center" : "right") + '">' + x + '</th>'; });
