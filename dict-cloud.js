@@ -285,6 +285,7 @@ function kRegrade(uid, id, g, del){
   DB.xp[ME] = Math.max(0, xpOf(ME) + dx); save();
   kLog("graded", "받아쓰기 " + (g.lv || lvName(key)) + " " + (x.no || "") + "회차 채점 고침 " + oSc + "점 → " + sc + "점", { key: key, no: x.no, score: sc, ok: ok, n: m.length });
   toast("📝 엄마·아빠가 채점을 고쳤어요: " + oSc + "점 → " + sc + "점" + (dx ? " (⭐ " + (dx > 0 ? "+" : "") + dx + ")" : ""));
+  kGradeModal(id, key);
   del();
 }
 function kApplyGrade(uid, id, g){
@@ -303,6 +304,7 @@ function kApplyGrade(uid, id, g){
     if(x && x.id === id){ if(g.d) x.d = g.d; x.by = "부모님"; save(); }
     if(x) kLog("graded", "받아쓰기 " + (g.lv || lvName(g.key)) + " 채점 결과 " + x.score + "점 (" + x.ok + "/" + x.n + ")", { key: g.key, no: x.no, score: x.score, ok: x.ok, n: x.n });
     toast("📝 엄마·아빠가 채점했어요! " + (g.lv || "") + " " + (x ? x.score + "점" : ""));
+    kGradeModal(id, g.key);
   } catch(e){ console.warn("[받아쓰기] 채점 받기 실패", e); return; }
   finally { T = sv.T; MARK = sv.MARK; SAVED = sv.SAVED; SHEET = sv.SHEET; }
   del();
@@ -418,3 +420,64 @@ function _kLiveTick(force){
 }
 setInterval(_kLiveTick, 1000);
 document.addEventListener("visibilitychange", function(){ _kLiveTick(true); });
+
+// ───────── 📝 시험지 보기 (아이) — 채점 결과 · 내 글씨(엄마·아빠 빨간펜) · 메모 · 틀린 것 다시 ─────────
+//   채점이 오면 모달로 바로 보여 줌 (시험 보는 중이면 끝나고). 내 기록 → 회차 → 「시험지 보기」로도 열림
+KC.mq = [];
+function kGradeModal(id, key){
+  KC.mq.push([id, key]); setTimeout(kShowNext, 700);
+}
+function _kBusy(){ return ["vTest", "vMQuiz", "vType", "vPrac"].some(function(v){ var e = $(v); return e && !e.classList.contains("hidden"); }) || !!document.getElementById("kPaperModal"); }
+function kShowNext(){ if(!KC.mq.length || _kBusy()) return; var x = KC.mq.shift(); kPaperView(x[0], x[1], true); }
+var _goK0 = go;
+go = function(id){ _goK0.apply(this, arguments); if(KC.mq && KC.mq.length) setTimeout(kShowNext, 500); };
+function _kRecById(id, key){ var A = ((DB.rec[ME] || {})[key]) || []; for(var i = 0; i < A.length; i++) if(A[i] && A[i].id === id) return A[i]; return null; }
+function kPaperClose(){ var m = document.getElementById("kPaperModal"); if(m) m.remove(); setTimeout(kShowNext, 300); }
+function kPaperView(id, key, fromGrade){
+  if(!KC.uid || !id) return;
+  var old = document.getElementById("kPaperModal"); if(old) old.remove();
+  var box = document.createElement("div"); box.id = "kPaperModal";
+  box.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:45;overflow:auto;-webkit-overflow-scrolling:touch;padding:10px";
+  box.innerHTML = '<div id="kPaperIn" style="background:#fff;color:#0f172a;border-radius:16px;padding:14px;max-width:560px;margin:0 auto;border:4px solid #facc15">📡 시험지 불러오는 중...</div>';
+  document.body.appendChild(box);
+  KC.db.ref("/kids/" + KC.uid + "/paper/" + id).once("value").then(function(s){
+    var p = s.val() || {}, el = document.getElementById("kPaperIn"); if(!el) return;
+    KC.lastPaper = p;
+    var x = _kRecById(id, key), q = p.q || [], m = p.m || [], img = p.img || [], rimg = p.rimg || [], a = p.a || [], memo = p.memo || {};
+    var bad = q.filter(function(t, j){ return !m[j]; }).length, sc = p.score != null ? p.score : (x ? x.score : null);
+    var h = '';
+    if(fromGrade) h += '<div style="text-align:center;font-size:22px;font-weight:900;margin-bottom:4px">📝 엄마·아빠가 채점했어요!</div>';
+    h += '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px"><b style="font-size:17px;flex:1">' + esc(lvName(key)) + (x && x.no ? ' ' + x.no + '회차' : '') + '</b>'
+      + (sc != null ? '<b style="font-size:26px;color:' + (sc >= passScore() ? "#15803d" : "#b91c1c") + '">' + sc + '점</b>' : '') + '</div>';
+    if(p.pend) h += '<div style="background:#fef9c3;border:2px dashed #eab308;border-radius:10px;padding:10px;text-align:center;font-weight:800;margin-bottom:8px">⏳ 아직 채점을 기다리고 있어요</div>';
+    else h += '<div style="font-size:15px;margin-bottom:8px">' + (bad ? '<b style="color:#b91c1c">❌ ' + bad + '개 틀렸어요</b> — 빨간 칸을 보고 고쳐 봐요!' : '<b style="color:#15803d">💯 다 맞았어요! 최고!</b>') + '</div>';
+    var order = q.map(function(t, j){ return j; });
+    if(!p.pend) order.sort(function(i, j){ return (m[i] ? 1 : 0) - (m[j] ? 1 : 0) || i - j; });   // 틀린 것 먼저
+    order.forEach(function(j){
+      var ok = !!m[j], pic = rimg[j] || img[j];
+      h += '<div style="border:3px solid ' + (p.pend ? "#e2e8f0" : ok ? "#86efac" : "#f87171") + ';border-radius:12px;padding:8px 10px;margin-bottom:8px;background:' + (p.pend || ok ? "#fff" : "#fef2f2") + '">'
+        + '<div style="display:flex;gap:8px;align-items:center">' + (p.pend ? '' : '<b style="font-size:22px">' + (ok ? "⭕" : "❌") + '</b>') + '<span style="color:#64748b">' + (j + 1) + '번</span>'
+        + (p.pend ? '' : '<b style="font-size:18px;flex:1">' + esc(q[j]) + '</b><button class="b-dark" style="flex:0 0 auto;font-size:14px;padding:5px 9px" data-t="' + esc(q[j]) + '" onclick="speak(this.dataset.t,0.8)">🔊</button>') + '</div>'
+        + (pic ? '<img src="' + pic + '" alt="내 글씨" style="display:block;width:100%;margin-top:6px;border:2px solid #fbbf24;border-radius:8px;background:#fff">' : '')
+        + (a[j] ? '<div style="margin-top:4px;font-size:17px">내가 쓴 것: <b>' + esc(a[j]) + '</b></div>' : '')
+        + (memo[j] ? '<div style="margin-top:6px;background:#fee2e2;border-radius:8px;padding:6px 8px;font-size:16px;color:#991b1b;font-weight:800">💬 엄마·아빠: ' + esc(memo[j]) + '</div>' : '')
+        + '</div>';
+    });
+    h += '<div class="row" style="margin-top:10px;gap:8px">' + (!p.pend && bad && x && x.res ? '<button class="b-ok" style="font-size:17px" data-id="' + esc(id) + '" data-k="' + esc(key) + '" onclick="kRetryFrom(this.dataset.id,this.dataset.k)">🔁 틀린 것 다시 써 보기</button>' : '') + '<button class="b-dark" style="font-size:17px" onclick="kPaperClose()">닫기</button></div>';
+    el.innerHTML = h;
+    if(fromGrade) try { speak(sc === 100 ? "백 점! 엄마 아빠가 채점했어요!" : "엄마 아빠가 채점했어요! " + (bad ? bad + "개 틀렸어요. 고쳐 봐요!" : ""), 0.95); } catch(e){}
+  }).catch(function(e){ var el = document.getElementById("kPaperIn"); if(el) el.innerHTML = '못 불러왔어요: ' + esc(e.message) + '<div class="row" style="margin-top:10px"><button class="b-dark" onclick="kPaperClose()">닫기</button></div>'; });
+}
+// 🔁 틀린 것만 다시 시험 (그 시험의 문제·⭕❌ 그대로)
+function kRetryFrom(id, key){
+  var x = _kRecById(id, key), p = KC.lastPaper || {}; if(!x || !x.res) return;
+  var res = kArr(Array.isArray(x.res) ? x.res : Object.keys(x.res).map(function(k){ return x.res[k]; })), q = p.q || [];
+  var qs = res.map(function(r, j){ return { g: r[0], i: r[1], s: q[j] || sentOf(x.sheet || ME, r[0], r[1]) }; });
+  var o = DB.opt || {};
+  T = { qs: qs, idx: 0, heard: [], ans: [], draw: [], max: Number(o.max) || 2, rate: Number(o.rate) || 0.9, where: x.where === "screen" ? "screen" : (x.where || "hand"), key: key, sayNum: false, diff: x.diff };
+  MARK = res.map(function(r){ return !!r[2]; });
+  SHEET = x.sheet || ME;
+  var m = document.getElementById("kPaperModal"); if(m) m.remove();
+  $("tPadBox").classList.toggle("hidden", T.where !== "hand");
+  retryWrong();
+}

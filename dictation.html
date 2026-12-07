@@ -1181,7 +1181,7 @@ function recordScore(){
 function retryWrong(){
   var w = T.qs.filter(function(q,k){ return MARK[k]===false; });
   if(!w.length) return;
-  T = { qs:w, idx:0, heard:w.map(function(){return 0;}), ans:w.map(function(){return "";}), max:T.max, rate:T.rate, where:T.where, key:"wrong", sayNum:T.sayNum, diff:T.diff };
+  T = { qs:w, idx:0, heard:w.map(function(){return 0;}), ans:w.map(function(){return "";}), draw:[], max:T.max, rate:T.rate, where:T.where, key:"wrong", sayNum:T.sayNum, diff:T.diff };
   $("tAns").classList.toggle("hidden", T.where!=="screen");
   go("vTest"); showQ(true);
 }
@@ -1231,7 +1231,7 @@ function renderMine(){
       + '<span style="color:#15803d;font-weight:900">⭕'+x.ok+'</span><span style="color:#b91c1c;font-weight:900">❌'+bad+'</span>'
       + '<span style="font-weight:900;color:'+(x.score>=passScore()?'#15803d':'#b91c1c')+'">'+x.score+'점</span>'
       + '<span style="color:#64748b;font-size:13px;margin-left:auto">'+esc(x.d)+' · '+({easy:"쉬움",normal:"보통",hard:"어려움",custom:"직접"}[x.diff]||"")+' · '+(x.where==="screen"?"타자":x.where==="hand"?"손글씨":"종이")+'</span></summary>'
-      + '<div style="padding:4px 10px 10px">'+chips+'</div></details>';
+      + '<div style="padding:4px 10px 10px">'+chips+(x.id && typeof kPaperView==="function" && typeof KC!=="undefined" && KC.uid ? '<button class="b-warn" style="margin-top:8px;font-size:15px" data-id="'+esc(x.id)+'" data-k="'+esc(e.k)+'" onclick="kPaperView(this.dataset.id,this.dataset.k)">📝 시험지 보기 (내 글씨 · 엄마·아빠 메모)</button>' : '')+'</div></details>';
   });
   $("mineBody").innerHTML = h;
 }
@@ -1545,7 +1545,7 @@ function mRetryWrong(){
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
 <script src="firebase-config.js"></script>
-<script src="dict-cloud.js?v=20261207c"></script>
+<script src="dict-cloud.js?v=20261207d"></script>
 <script src="battle.js?v=20261125a"></script>
 </body>
 </html>

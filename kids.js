@@ -52,7 +52,7 @@ function kdPaper(i){
   fbDb.ref("/kids/" + o.k + "/paper/" + r.id).once("value").then(function(s){
     var p = s.val(), box = document.getElementById("kdPaperBox"); if(!box) return;
     if(!p){ box.innerHTML = '시험지가 서버에 없어요 (인터넷이 끊겼을 때 본 시험일 수 있어요)'; return; }
-    var q = p.q || [], m = p.m || [], a = p.a || [], img = p.img || [];
+    var q = p.q || [], m = p.m || [], a = p.a || [], img = p.img || [], rimg = p.rimg || [], memo = p.memo || {};
     var wh = { screen: "폰으로 타자", hand: "폰에 손글씨", paper: "종이에 씀 (폰엔 안 남아요)" }[p.where] || "";
     box.style.cssText = "max-height:70vh;overflow:auto;text-align:left";
     KD_PP = { o: o, p: p };
@@ -61,7 +61,8 @@ function kdPaper(i){
       + q.map(function(t, j){
         var body = "";
         if(p.where === "screen") body = '<div style="margin-top:4px;font-size:17px">쓴 것: ' + (a[j] ? (m[j] ? esc(a[j]) : _kdDiff(t, a[j])) : '<span style="color:#94a3b8">(안 썼어요)</span>') + '</div>';
-        else if(p.where === "hand") body = '<div style="margin-top:6px">' + (img[j] ? '<img src="' + img[j] + '" alt="쓴 글씨" style="width:100%;max-width:420px;border:2px solid #fbbf24;border-radius:8px;background:#fff">' : '<span style="color:#94a3b8">(안 썼어요)</span>') + '</div>';
+        else if(p.where === "hand") body = '<div style="margin-top:6px">' + ((rimg[j] || img[j]) ? '<img src="' + (rimg[j] || img[j]) + '" alt="쓴 글씨" style="width:100%;max-width:420px;border:2px solid #fbbf24;border-radius:8px;background:#fff">' : '<span style="color:#94a3b8">(안 썼어요)</span>') + '</div>';
+        if(memo[j]) body += '<div style="margin-top:4px;font-size:14px;color:#b91c1c;font-weight:700">💬 ' + esc(memo[j]) + '</div>';
         return row(j + 1, m[j], esc(t), body);
       }).join("");
   }).catch(function(e){ var box = document.getElementById("kdPaperBox"); if(box) box.innerHTML = "못 불러왔어요: " + esc(e.message); });
@@ -500,13 +501,13 @@ function kdRegrade(){
   var m0 = p.m || [], m0a = Array.isArray(m0) ? m0 : Object.keys(m0).map(function(j){ return m0[j]; });
   var P = { key: o.key, lv: _kdKeyName(o.key), d: r.d || p.d || "", n: q.length, where: p.where, diff: r.diff || "", sheet: r.sheet || "",
     qs: q.map(function(t, j){ var x = res[j] || []; return [x[0] != null ? x[0] : "", x[1] != null ? x[1] : j + 1, t]; }) };
-  KG = { k: o.k, id: r.id, P: P, p: p, m: q.map(function(t, j){ return m0a[j] ? 1 : 0; }), re: true, old: r.score };
+  KG = { k: o.k, id: r.id, P: P, p: p, m: q.map(function(t, j){ return m0a[j] ? 1 : 0; }), re: true, old: r.score, red: {}, memo: {}, pen: false };
   openPopup('<h3>✏️ 채점 고치기 · ' + esc((KD[o.k] || {}).name || "") + ' · ' + esc(P.lv) + ' ' + (r.no || "") + '회 <span style="font-weight:400;font-size:13px;color:#64748b">' + esc(P.d) + ' · 지금 ' + (r.score || 0) + '점</span> <button class="close-x" onclick="closePopup()">&times;</button></h3><div id="kgLive" style="margin-bottom:6px">' + _kdLiveMini() + '</div><div id="kgBox"></div>', 560);
   _kgDraw();
 }
 function kdGrade(k, id){
   var P = ((KD[k] || {}).pend || {})[id]; if(!P) return;
-  KG = { k: k, id: id, P: P, p: null, m: [] };
+  KG = { k: k, id: id, P: P, p: null, m: [], red: {}, memo: {}, pen: false };
   openPopup('<h3>📝 ' + esc((KD[k] || {}).name || "") + ' · ' + esc(P.lv || _kdKeyName(P.key)) + ' <span style="font-weight:400;font-size:13px;color:#64748b">' + esc(P.d || "") + '</span> <button class="close-x" onclick="closePopup()">&times;</button></h3><div id="kgLive" style="margin-bottom:6px">' + _kdLiveMini() + '</div><div id="kgBox" style="padding:20px;text-align:center;color:#64748b">📡 시험지 불러오는 중...</div>', 560);
   fbDb.ref("/kids/" + k + "/paper/" + id).once("value").then(function(s){ if(!KG || KG.id !== id) return; KG.p = s.val() || {}; _kgDraw(); })
     .catch(function(e){ var b = document.getElementById("kgBox"); if(b) b.innerHTML = "못 불러왔어요: " + esc(e.message); });
@@ -514,20 +515,47 @@ function kdGrade(k, id){
 function _kgQs(){ var q = KG.P.qs || []; return (Array.isArray(q) ? q : Object.keys(q).map(function(i){ return q[i]; })).map(function(x){ return Array.isArray(x) ? x : [x[0], x[1], x[2]]; }); }
 function _kgDraw(){
   var b = document.getElementById("kgBox"); if(!b || !KG) return;
-  var Q = _kgQs(), img = KG.p.img || [], n = Q.length, ok = KG.m.filter(function(v){ return v === 1; }).length, done = Q.every(function(q, j){ return KG.m[j] === 1 || KG.m[j] === 0; });
+  var Q = _kgQs(), img = KG.p.img || [], rimg = KG.p.rimg || [], memo = KG.p.memo || {}, n = Q.length, ok = KG.m.filter(function(v){ return v === 1; }).length, done = Q.every(function(q, j){ return KG.m[j] === 1 || KG.m[j] === 0; });
   b.style.cssText = "text-align:left";
-  var h = '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:8px;font-size:13px;color:#475569">' + (KG.P.where === "paper" ? "📄 종이에 쓴 시험 — 종이를 보면서 채점해요" : "✍️ 아이가 쓴 글씨와 정답을 비교해요") + '<button class="btn" style="margin-left:auto;background:#15803d;color:#fff;font-weight:800" onclick="kgAll()">⭕ 모두 맞음</button></div>';
+  var h = '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:8px;font-size:13px;color:#475569">' + (KG.P.where === "paper" ? "📄 종이에 쓴 시험 — 종이를 보면서 채점해요" : "✍️ 아이가 쓴 글씨와 정답을 비교해요") + '<button class="btn" style="margin-left:auto;background:#15803d;color:#fff;font-weight:800" onclick="kgAll()">⭕ 모두 맞음</button>' + (KG.P.where === "hand" ? '<button class="btn" style="background:' + (KG.pen ? "#dc2626" : "#fff") + ';color:' + (KG.pen ? "#fff" : "#dc2626") + ';border:2px solid #dc2626;font-weight:800" onclick="kgPen()">🖍 빨간펜 ' + (KG.pen ? "켜짐" : "꺼짐") + '</button>' : '') + '</div>'
+    + (KG.pen ? '<div style="font-size:12px;color:#b91c1c;margin:-4px 0 6px">🖍 글씨 위에 손가락(마우스)으로 틀린 곳을 표시해요 · 화면 움직이려면 빨간펜을 꺼요</div>' : '');
   h += '<div style="max-height:58vh;overflow:auto">';
   Q.forEach(function(q, j){ var v = KG.m[j];
     h += '<div style="border:2px solid ' + (v === 1 ? "#86efac" : v === 0 ? "#fca5a5" : "#e2e8f0") + ';border-radius:10px;padding:8px;margin-bottom:8px;background:' + (v === 0 ? "#fff7f7" : "#fff") + '">'
       + '<div style="display:flex;gap:6px;align-items:center"><span style="color:#64748b;font-size:13px;white-space:nowrap">' + (j + 1) + '번</span><b style="flex:1;font-size:16px;word-break:keep-all">' + esc(q[2]) + '</b>'
       + '<button onclick="kgMark(' + j + ',1)" style="border:2px solid #15803d;background:' + (v === 1 ? "#15803d" : "#fff") + ';color:' + (v === 1 ? "#fff" : "#15803d") + ';border-radius:8px;font-size:17px;font-weight:900;padding:3px 10px;cursor:pointer">⭕</button>'
       + '<button onclick="kgMark(' + j + ',0)" style="border:2px solid #b91c1c;background:' + (v === 0 ? "#b91c1c" : "#fff") + ';color:' + (v === 0 ? "#fff" : "#b91c1c") + ';border-radius:8px;font-size:17px;font-weight:900;padding:3px 10px;cursor:pointer">❌</button></div>'
-      + (KG.P.where === "hand" ? '<div style="margin-top:6px">' + (img[j] ? '<img src="' + img[j] + '" alt="쓴 글씨" style="width:100%;max-width:480px;border:2px solid #fbbf24;border-radius:8px;background:#fff">' : '<span style="color:#94a3b8">(안 썼어요)</span>') + '</div>' : '')
+      + (KG.P.where === "hand" ? '<div style="margin-top:6px">' + ((rimg[j] || img[j]) ? '<div style="position:relative;width:100%;max-width:480px"><img src="' + (rimg[j] || img[j]) + '" alt="쓴 글씨" style="display:block;width:100%;border:2px solid ' + (KG.pen ? "#dc2626" : "#fbbf24") + ';border-radius:8px;background:#fff"><canvas class="kgPad" data-j="' + j + '" style="position:absolute;inset:0;width:100%;height:100%;touch-action:' + (KG.pen ? "none" : "auto") + ';pointer-events:' + (KG.pen ? "auto" : "none") + '"></canvas></div>'
+        + ((KG.red[j] || []).length ? '<button class="btn btn-s" style="background:#64748b;color:#fff;margin-top:4px" data-j="' + j + '" onclick="kgPenUndo(+this.dataset.j)">↩ 빨간펜 한 획 지우기</button>' : '') : '<span style="color:#94a3b8">(안 썼어요)</span>') + '</div>' : '')
+      + '<input class="kgMemo" data-j="' + j + '" value="' + esc(KG.memo[j] != null ? KG.memo[j] : (memo[j] || "")) + '" placeholder="💬 메모 (예: 받침 틀림, 띄어쓰기)" oninput="KG.memo[this.dataset.j]=this.value" style="width:100%;margin-top:6px;padding:6px 8px;font-size:14px;border:1px solid #cbd5e1;border-radius:8px">'
       + '</div>'; });
   h += '</div><div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap"><b style="font-size:16px">' + (done ? Math.round(ok / n * 100) + '점 (' + ok + ' / ' + n + ')' : '⭕❌ ' + KG.m.filter(function(v){ return v === 0 || v === 1; }).length + ' / ' + n) + '</b>'
     + '<button class="btn" style="margin-left:auto;background:' + (done ? "#1d4ed8" : "#94a3b8") + ';color:#fff;font-weight:900" ' + (done ? '' : 'disabled ') + 'onclick="kgSave()">💾 채점 저장</button></div>';
   b.innerHTML = h;
+  _kgPads();
+}
+// 🖍 빨간펜 — 획은 그림 크기 기준 0~1 좌표로 기억 (다시 그려도 그대로), 저장할 때 그림에 합쳐서 paper/{id}/rimg/{번호}
+function kgPen(){ if(!KG) return; KG.pen = !KG.pen; var sc = document.querySelector("#kgBox > div[style*='max-height']"), y = sc ? sc.scrollTop : 0; _kgDraw(); sc = document.querySelector("#kgBox > div[style*='max-height']"); if(sc) sc.scrollTop = y; }
+function kgPenUndo(j){ if(!KG || !KG.red[j]) return; KG.red[j].pop(); var sc = document.querySelector("#kgBox > div[style*='max-height']"), y = sc ? sc.scrollTop : 0; _kgDraw(); sc = document.querySelector("#kgBox > div[style*='max-height']"); if(sc) sc.scrollTop = y; }
+function _kgStroke(g, sk, W, H, lw){ g.strokeStyle = "#dc2626"; g.lineWidth = lw; g.lineCap = "round"; g.lineJoin = "round"; g.beginPath(); sk.forEach(function(pt, i){ i ? g.lineTo(pt[0] * W, pt[1] * H) : g.moveTo(pt[0] * W, pt[1] * H); }); if(sk.length === 1) g.lineTo(sk[0][0] * W + 0.5, sk[0][1] * H); g.stroke(); }
+function _kgPads(){
+  Array.prototype.forEach.call(document.querySelectorAll("#kgBox canvas.kgPad"), function(cv){
+    var j = +cv.dataset.j, dpr = window.devicePixelRatio || 1, cur = null, g = null;
+    var fit = function(){ var W = cv.clientWidth, H = cv.clientHeight; if(!W || !H) return; cv.width = W * dpr; cv.height = H * dpr; g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); (KG.red[j] || []).forEach(function(sk){ _kgStroke(g, sk, W, H, 3); }); };
+    var im = cv.previousElementSibling; if(im && !im.complete) im.onload = fit; fit();
+    var pos = function(e){ var r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
+    cv.addEventListener("pointerdown", function(e){ if(!KG || !KG.pen) return; e.preventDefault(); if(!g) fit(); try { cv.setPointerCapture(e.pointerId); } catch(x){} cur = [pos(e)]; (KG.red[j] = KG.red[j] || []).push(cur); _kgStroke(g, cur, cv.clientWidth, cv.clientHeight, 3); });
+    cv.addEventListener("pointermove", function(e){ if(!cur) return; e.preventDefault(); cur.push(pos(e)); _kgStroke(g, cur.slice(-2), cv.clientWidth, cv.clientHeight, 3); });
+    ["pointerup", "pointercancel"].forEach(function(ev){ cv.addEventListener(ev, function(){ if(cur){ cur = null; _kgDraw(); } }); });
+  });
+}
+// 저장용: 그림 + 빨간펜 합치기 → JPEG
+function _kgMerge(src, strokes){
+  return new Promise(function(ok){
+    var im = new Image();
+    im.onload = function(){ try { var W = im.naturalWidth, H = im.naturalHeight, c = document.createElement("canvas"); c.width = W; c.height = H; var g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, W, H); g.drawImage(im, 0, 0); strokes.forEach(function(sk){ _kgStroke(g, sk, W, H, Math.max(3, W / 140)); }); ok(c.toDataURL("image/jpeg", 0.7)); } catch(e){ ok(""); } };
+    im.onerror = function(){ ok(""); }; im.src = src;
+  });
 }
 function kgMark(j, v){ if(!KG) return; KG.m[j] = v; var sc = document.querySelector("#kgBox > div[style*='max-height']"), y = sc ? sc.scrollTop : 0; _kgDraw(); sc = document.querySelector("#kgBox > div[style*='max-height']"); if(sc) sc.scrollTop = y; }
 function kgAll(){ if(!KG) return; _kgQs().forEach(function(q, j){ if(KG.m[j] !== 0) KG.m[j] = 1; }); _kgDraw(); }
@@ -538,8 +566,13 @@ function kgSave(){
   var up = {};
   up["graded/" + id] = JSON.parse(JSON.stringify(Object.assign({}, KG.P, { m: m, score: sc, ok: ok, gat: new Date().toISOString(), by: (typeof ME !== "undefined" && ME && ME.id) || "" })));
   if(KG.re){ up["graded/" + id].re = 1; var rr = (KD_PP && KD_PP.o && KD_PP.o.r) || null; if(rr){ rr.score = sc; rr.ok = ok; rr.n = n; } }
+  var G = KG, img0 = (G.p && G.p.img) || [], rimg0 = (G.p && G.p.rimg) || [];
+  Object.keys(G.memo || {}).forEach(function(j){ var t = String(G.memo[j] || "").trim().slice(0, 200); up["paper/" + id + "/memo/" + j] = t || null; });
+  var memoAll = {}; Object.keys((G.p && G.p.memo) || {}).forEach(function(j){ if(G.p.memo[j]) memoAll[j] = G.p.memo[j]; }); Object.keys(G.memo || {}).forEach(function(j){ var t = String(G.memo[j] || "").trim(); if(t) memoAll[j] = t; else delete memoAll[j]; });
+  if(Object.keys(memoAll).length) up["graded/" + id].memo = memoAll;
+  var reds = Object.keys(G.red || {}).filter(function(j){ return (G.red[j] || []).length && (rimg0[j] || img0[j]); });
   up["pend/" + id] = null; up["paper/" + id + "/m"] = m; up["paper/" + id + "/score"] = sc; up["paper/" + id + "/pend"] = null;
-  fbDb.ref("/kids/" + k).update(up).then(function(){
+  Promise.all(reds.map(function(j){ return _kgMerge(rimg0[j] || img0[j], G.red[j]).then(function(u){ if(u) up["paper/" + id + "/rimg/" + j] = u; }); })).then(function(){ return fbDb.ref("/kids/" + k).update(up); }).then(function(){
     if(KD[k] && KD[k].pend) delete KD[k].pend[id];
     closePopup(); toast("💾 채점 " + (KG && KG.re ? "고침" : "저장") + " — " + sc + "점 · 아이가 받아쓰기를 열면 점수·경험치가 바뀌어요"); KG = null; draw();
   }).catch(function(e){ toast("저장 실패: " + e.message, true); });
