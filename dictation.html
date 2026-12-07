@@ -1128,6 +1128,8 @@ function renderResultList(){
         + '<button class="b-ok big" onclick="go(\'vLevel\')">▶ 다른 문제 풀러 가기</button>'
         + '<button class="b-warn" style="margin-top:10px;font-size:15px" onclick="unlockResult()">🔓 지금 바로 채점하기 (부모님)</button></div>';
       $("retryWrongBtn").disabled = true;
+      if(T.where === "hand") $("rList").innerHTML = '<li style="list-style:none;font-weight:900;font-size:18px;padding:12px 4px 4px">✍️ 내가 쓴 글씨</li>' + T.qs.map(function(q, k){
+        return '<li style="list-style:none;padding:8px 4px;border-bottom:1px solid #f1f5f9"><span style="color:#64748b;font-size:15px">' + (k + 1) + '번</span><div style="margin-top:4px">' + (T.draw[k] ? '<img src="' + T.draw[k] + '" alt="쓴 글씨" style="width:100%;max-width:520px;border:2px solid #fbbf24;border-radius:10px;background:#fffef5">' : '<span class="miss">(안 썼어요)</span>') + '</div></li>'; }).join("");
       return;
     }
     $("rScore").innerHTML = '<div style="background:#fef9c3;border:3px dashed #eab308;border-radius:14px;padding:22px 14px;margin-top:6px">'
@@ -1543,7 +1545,7 @@ function mRetryWrong(){
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
 <script src="firebase-config.js"></script>
-<script src="dict-cloud.js?v=20261207a"></script>
+<script src="dict-cloud.js?v=20261207b"></script>
 <script src="battle.js?v=20261125a"></script>
 </body>
 </html>

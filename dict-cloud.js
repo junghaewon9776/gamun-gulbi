@@ -265,10 +265,31 @@ function kGradedOn(){
   KC.gOn = uid;
   KC.db.ref("/kids/" + uid + "/graded").on("child_added", function(s){ kApplyGrade(uid, s.key, s.val()); }, function(){});
 }
+function kRegrade(uid, id, g, del){
+  var R = DB.rec[ME] || {}, key = null, x = null;
+  Object.keys(R).forEach(function(k){ (R[k] || []).forEach(function(r){ if(r && r.id === id){ key = k; x = r; } }); });
+  if(!x) return del();
+  var m = (Array.isArray(g.m) ? g.m : Object.keys(g.m).map(function(k){ return g.m[k]; })).map(function(v){ return v ? 1 : 0; });
+  var qs = kArr(g.qs.map ? g.qs.map(function(q){ return { g: q[0], i: q[1], s: q[2] }; }) : []);
+  if(!qs.length || qs.length !== m.length) return del();
+  var ok = m.filter(function(v){ return v; }).length, sc = Math.round(ok / m.length * 100), oOk = x.ok || 0, oSc = x.score || 0;
+  var sv = SHEET; SHEET = x.sheet || g.sheet || ME;
+  var mul = ({ easy: 1, normal: 1.2, hard: 1.5, custom: 1 }[x.diff] || 1), pb = key === "all" && m.length >= 60 ? XP.allPerfect : XP.perfect;
+  var dx = 0; try { dx = xpTest(ok, sc, pb, mul) - xpTest(oOk, oSc, pb, mul); } catch(e){}
+  SHEET = sv;
+  x.ok = ok; x.score = sc; x.n = m.length; x.by = "부모님";
+  x.wrong = qs.filter(function(q, k){ return !m[k]; }).map(function(q){ return q.g + "-" + q.i; });
+  x.res = qs.map(function(q, k){ return [q.g, q.i, m[k]]; });
+  DB.xp[ME] = Math.max(0, xpOf(ME) + dx); save();
+  kLog("graded", "받아쓰기 " + (g.lv || lvName(key)) + " " + (x.no || "") + "회차 채점 고침 " + oSc + "점 → " + sc + "점", { key: key, no: x.no, score: sc, ok: ok, n: m.length });
+  toast("📝 엄마·아빠가 채점을 고쳤어요: " + oSc + "점 → " + sc + "점" + (dx ? " (⭐ " + (dx > 0 ? "+" : "") + dx + ")" : ""));
+  del();
+}
 function kApplyGrade(uid, id, g){
   var del = function(){ KC.db.ref("/kids/" + uid + "/graded/" + id).remove().catch(function(){}); };
   if(!g || !g.qs || !g.m || uid !== KC.uid || !ME || ME !== KC.name) return;
   var R = DB.rec[ME] || {}, have = Object.keys(R).some(function(k){ return (R[k] || []).some(function(x){ return x && x.id === id; }); });
+  if(have && g.re) return kRegrade(uid, id, g, del);   // 부모님이 기록지에서 채점 고침
   if(have) return del();   // 폰에서 이미 채점한 것
   var qs = kArr(g.qs.map ? g.qs.map(function(q){ return { g: q[0], i: q[1], s: q[2] }; }) : []), m = Array.isArray(g.m) ? g.m : Object.keys(g.m).map(function(k){ return g.m[k]; });
   var sv = { T: T, MARK: MARK, SAVED: SAVED, SHEET: SHEET };
