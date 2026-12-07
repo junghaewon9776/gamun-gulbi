@@ -1695,17 +1695,27 @@ function mkTabs(){
   if(ME && (ME.r==="super" || ME.r==="admin")) c5.push({k:"tabPerm",l:"🙈 계정별 탭 권한"});
   // ── 택배 스케줄 (달력) — 로그인한 모두 열람 가능 ──
   // ── 🐟 부세 작업 (시즌별 건조 일정·원료 재고·건조장 자리) — 로그인한 직원 모두 · 계정별 탭 권한으로 읽기만/숨김 ──
-  // ── 🧪 원료수불부 (제품 배합표대로 생산 → 원료 저절로 빠짐 · 원료 입고 · 수불부) ──
+  if(ME && ME.r!=="kid" && typeof dBsWork==="function") cats.push({id:"buse",label:"🐟 부세 작업",items:[
+    {k:"bsWork",l:"건조 작업 일정"},{k:"bsStock",l:"원료 입고·재고"},{k:"bsZone",l:"건조장 자리"}
+  ]});
   // ── 🪢 엮거리 작업 (원료 → 이모들 두름 → 박스·라벨 · 원가·마진율 · 이모 정산) ──
   if(ME && ME.r!=="kid" && typeof dYkWork==="function") cats.push({id:"yk",label:"🪢 엮거리 작업",items:[
     {k:"ykWork",l:"작업"},{k:"ykPay",l:"이모 정산"},{k:"ykAnal",l:"원가분석표"},{k:"ykCost",l:"원가표"},{k:"ykSet",l:"엮거리 설정"}
+  ]});
+  // ── 📦 업체 주문 (업체·상품 고르기 → 업체별로 쌓임 → 롯데 와꾸 → 송장 → 업체별 돌려주기·정산) ──
+  if(ME && ME.r!=="kid" && typeof dBoList==="function") cats.push({id:"bizord",label:"📦 업체 주문",items:[{k:"boList",l:"업체 주문"}]});
+  // ── 🧪 원료수불부 (제품 배합표대로 생산 → 원료 저절로 빠짐 · 원료 입고 · 수불부) ──
+  if(ME && ME.r!=="kid" && typeof dRwProd==="function") cats.push({id:"raw",label:"🧪 원료수불부",items:[
+    {k:"rwProd",l:"생산일지"},{k:"rwStock",l:"원료 재고·수불부"},{k:"rwTest",l:"시험검사성적서"},{k:"rwRecipe",l:"배합표"}
+  ]});
+  // ── 🏢 거래처 장부 (비품 거래 A01~ · 원료 구입 C01~ — 예전 엑셀 장부 모양, 미수금) — super/admin ──
+  if(ME && (ME.r==="super" || ME.r==="admin") && typeof dVdBp==="function") cats.push({id:"vend",label:"🏢 거래처 장부",items:[
+    {k:"vdBp",l:"📦 비품 거래"},{k:"vdRaw",l:"🐟 원료 구입"},{k:"vdDoc",l:"📁 서류철 라벨"}
   ]});
   // ── 📅 해야 할 일 (매일·매주·매월·매년 + 알림) ──
   if(ME && ME.r!=="kid" && typeof dTodo==="function") cats.push({id:"todo",label:"📅 할 일",items:[{k:"todo",l:"해야 할 일"}]});
   // ── 🍳 레시피 (김장·호떡 … 수량 → 재료 양·비용 자동 · 일정·달력 · 인쇄) ──
   if(ME && ME.r!=="kid" && typeof dKjMat==="function") cats.push({id:"kimjang",label:"🍳 레시피",items:[{k:"kjMat",l:"재료·비용"},{k:"kjCal",l:"일정·달력"}]});
-  // ── 📦 업체 주문 (업체·상품 고르기 → 업체별로 쌓임 → 롯데 와꾸 → 송장 → 업체별 돌려주기·정산) ──
-  if(ME && ME.r!=="kid" && typeof dBoList==="function") cats.push({id:"bizord",label:"📦 업체 주문",items:[{k:"boList",l:"업체 주문"}]});
   // ── 💲 단가표 (우리 기본 + 업체마다 이름·포장·단가) ──
   if(ME && ME.r!=="kid" && typeof dPrList==="function") cats.push({id:"price",label:"💲 단가표",items:[{k:"prList",l:"업체별 단가표"}]});
   // ── 🔥 소방 (소방계획서 해마다 고치고 인쇄) ──
@@ -1714,19 +1724,9 @@ function mkTabs(){
   if(ME && ME.r!=="kid" && typeof dHcToday==="function") cats.push({id:"haccp",label:"🛡 해썹",items:[
     {k:"hcToday",l:"오늘 기록"},{k:"hcView",l:"기록·출력"},{k:"hcForm",l:"양식 관리"}
   ]});
-  if(ME && ME.r!=="kid" && typeof dRwProd==="function") cats.push({id:"raw",label:"🧪 원료수불부",items:[
-    {k:"rwProd",l:"생산일지"},{k:"rwStock",l:"원료 재고·수불부"},{k:"rwTest",l:"시험검사성적서"},{k:"rwRecipe",l:"배합표"}
-  ]});
-  // ── 🏢 거래처 장부 (비품 거래 A01~ · 원료 구입 C01~ — 예전 엑셀 장부 모양, 미수금) — super/admin ──
-  if(ME && (ME.r==="super" || ME.r==="admin") && typeof dVdBp==="function") cats.push({id:"vend",label:"🏢 거래처 장부",items:[
-    {k:"vdBp",l:"📦 비품 거래"},{k:"vdRaw",l:"🐟 원료 구입"},{k:"vdDoc",l:"📁 서류철 라벨"}
-  ]});
   // ── 📒 이지판매 자료 (이지판매 엑셀 올려서 어디서든 보기 — 매출처·매입처 원장, 품목 수량) — super/admin ──
   if(ME && (ME.r==="super" || ME.r==="admin") && typeof dEzSale==="function") cats.push({id:"ez",label:"📒 이지판매 자료",items:[
     {k:"ezSale",l:"📤 매출처"},{k:"ezBuy",l:"📥 매입처"},{k:"ezItem",l:"📦 품목 수량"},{k:"ezUp",l:"⬆ 자료 올리기"}
-  ]});
-  if(ME && ME.r!=="kid" && typeof dBsWork==="function") cats.push({id:"buse",label:"🐟 부세 작업",items:[
-    {k:"bsWork",l:"건조 작업 일정"},{k:"bsStock",l:"원료 입고·재고"},{k:"bsZone",l:"건조장 자리"}
   ]});
   if(ME) cats.push({id:"tkbCal",label:"📅 택배 스케줄",items:[
     {k:"shipCal",l:"📅 택배 스케줄"}
