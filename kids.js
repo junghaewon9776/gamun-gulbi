@@ -525,8 +525,8 @@ function _kgDraw(){
       + '<div style="display:flex;gap:6px;align-items:center"><span style="color:#64748b;font-size:13px;white-space:nowrap">' + (j + 1) + '번</span><b style="flex:1;font-size:16px;word-break:keep-all">' + esc(q[2]) + '</b>'
       + '<button onclick="kgMark(' + j + ',1)" style="border:2px solid #15803d;background:' + (v === 1 ? "#15803d" : "#fff") + ';color:' + (v === 1 ? "#fff" : "#15803d") + ';border-radius:8px;font-size:17px;font-weight:900;padding:3px 10px;cursor:pointer">⭕</button>'
       + '<button onclick="kgMark(' + j + ',0)" style="border:2px solid #b91c1c;background:' + (v === 0 ? "#b91c1c" : "#fff") + ';color:' + (v === 0 ? "#fff" : "#b91c1c") + ';border-radius:8px;font-size:17px;font-weight:900;padding:3px 10px;cursor:pointer">❌</button></div>'
-      + (KG.P.where === "hand" ? '<div style="margin-top:6px">' + ((rimg[j] || img[j]) ? '<div style="position:relative;width:100%;max-width:480px"><img src="' + (rimg[j] || img[j]) + '" alt="쓴 글씨" style="display:block;width:100%;border:2px solid ' + (KG.pen ? "#dc2626" : "#fbbf24") + ';border-radius:8px;background:#fff"><canvas class="kgPad" data-j="' + j + '" style="position:absolute;inset:0;width:100%;height:100%;touch-action:' + (KG.pen ? "none" : "auto") + ';pointer-events:' + (KG.pen ? "auto" : "none") + '"></canvas></div>'
-        + ((KG.red[j] || []).length ? '<button class="btn btn-s" style="background:#64748b;color:#fff;margin-top:4px" data-j="' + j + '" onclick="kgPenUndo(+this.dataset.j)">↩ 한 획 취소</button> <button class="btn btn-s" style="background:#7f1d1d;color:#fff;margin-top:4px" data-j="' + j + '" onclick="kgPenClear(+this.dataset.j)">🗑 이 그림 다 지우기</button>' : '') : '<span style="color:#94a3b8">(안 썼어요)</span>') + '</div>' : '')
+      + (KG.P.where === "hand" ? '<div style="margin-top:6px">' + ((rimg[j] || img[j]) ? '<div style="position:relative;width:100%;max-width:480px"><img src="' + (rimg[j] || img[j]) + '" alt="쓴 글씨" style="display:block;width:100%;' + (KG.ar && KG.ar[j] ? 'aspect-ratio:' + KG.ar[j] + ';' : '') + 'border:2px solid ' + (KG.pen ? "#dc2626" : "#fbbf24") + ';border-radius:8px;background:#fff"><canvas class="kgPad" data-j="' + j + '" style="position:absolute;inset:0;width:100%;height:100%;touch-action:' + (KG.pen ? "none" : "auto") + ';pointer-events:' + (KG.pen ? "auto" : "none") + '"></canvas></div>'
+        + '<div class="kgPB" data-j="' + j + '">' + _kgPB(j) + '</div>' :'<span style="color:#94a3b8">(안 썼어요)</span>') + '</div>' : '')
       + '<input class="kgMemo" data-j="' + j + '" value="' + esc(KG.memo[j] != null ? KG.memo[j] : (memo[j] || "")) + '" placeholder="💬 메모 (예: 받침 틀림, 띄어쓰기)" oninput="KG.memo[this.dataset.j]=this.value" style="width:100%;margin-top:6px;padding:6px 8px;font-size:14px;border:1px solid #cbd5e1;border-radius:8px">'
       + '</div>'; });
   h += '</div>';
@@ -552,17 +552,27 @@ function _kgDraw(){
   _kgPads();
 }
 // 🖍 빨간펜 — 획은 그림 크기 기준 0~1 좌표로 기억 (다시 그려도 그대로), 저장할 때 그림에 합쳐서 paper/{id}/rimg/{번호}
-function kgPen(){ if(!KG) return; KG.pen = !KG.pen; var sc = document.querySelector("#kgBox > div[style*='max-height']"), y = sc ? sc.scrollTop : 0; _kgDraw(); sc = document.querySelector("#kgBox > div[style*='max-height']"); if(sc) sc.scrollTop = y; }
-function _kgRedraw(){ var sc = document.querySelector("#kgBox > div[style*='max-height']"), y = sc ? sc.scrollTop : 0; _kgDraw(); sc = document.querySelector("#kgBox > div[style*='max-height']"); if(sc) sc.scrollTop = y; }
+function kgPen(){ if(!KG) return; KG.pen = !KG.pen; _kgRedraw(); }
+// 다시 그려도 화면이 위로 튀지 않게: 목록·팝업 스크롤 둘 다 기억했다가 되돌림 (그림 높이는 KG.ar 로 미리 잡아 둠)
+function _kgRedraw(){
+  var sc = document.querySelector("#kgBox > div[style*='max-height']"), y = sc ? sc.scrollTop : 0, pp = document.getElementById("popup"), py = pp ? pp.scrollTop : 0;
+  _kgDraw();
+  sc = document.querySelector("#kgBox > div[style*='max-height']"); if(sc) sc.scrollTop = y; if(pp) pp.scrollTop = py;
+}
+// 그림 아래 「한 획 취소 · 다 지우기」 — 획 그을 때는 이 칸만 바꿈 (목록 전체 다시 안 그림)
+function _kgPB(j){ return (KG && (KG.red[j] || []).length) ? '<button class="btn btn-s" style="background:#64748b;color:#fff;margin-top:4px" data-j="' + j + '" onclick="kgPenUndo(+this.dataset.j)">↩ 한 획 취소</button> <button class="btn btn-s" style="background:#7f1d1d;color:#fff;margin-top:4px" data-j="' + j + '" onclick="kgPenClear(+this.dataset.j)">🗑 이 그림 다 지우기</button>' : ''; }
+function _kgPBUp(j){ var d = document.querySelector('#kgBox .kgPB[data-j="' + j + '"]'); if(d) d.innerHTML = _kgPB(j); }
+// 획만 바뀐 경우(취소·지우기): 그림 판만 다시 칠하고 버튼 칸만 바꿈
+function _kgRepaint(){ Array.prototype.forEach.call(document.querySelectorAll("#kgBox canvas.kgPad"), function(cv){ if(cv._paint) cv._paint(); _kgPBUp(+cv.dataset.j); }); }
 // 한 획 취소: j 주면 그 그림의 마지막 획, 없으면 마지막으로 그은 획 (Ctrl+Z)
 function kgPenUndo(j){
   if(!KG) return; KG.hist = KG.hist || [];
   if(j == null){ while(KG.hist.length && !(KG.red[KG.hist[KG.hist.length - 1]] || []).length) KG.hist.pop(); if(!KG.hist.length) return; j = KG.hist.pop(); }
   else { var k = KG.hist.lastIndexOf(j); if(k >= 0) KG.hist.splice(k, 1); }
-  if(!KG.red[j] || !KG.red[j].length) return; KG.red[j].pop(); _kgRedraw();
+  if(!KG.red[j] || !KG.red[j].length) return; KG.red[j].pop(); _kgRepaint();
 }
-function kgPenClear(j){ if(!KG || !(KG.red[j] || []).length) return; if(!confirm((+j + 1) + "번 빨간펜을 다 지울까요?")) return; KG.red[j] = []; KG.hist = (KG.hist || []).filter(function(x){ return x !== j; }); _kgRedraw(); }
-function kgPenClearAll(){ if(!KG) return; var n = Object.keys(KG.red).filter(function(j){ return (KG.red[j] || []).length; }).length; if(!n) return; if(!confirm("빨간펜을 전부 지울까요?")) return; KG.red = {}; KG.hist = []; _kgRedraw(); }
+function kgPenClear(j){ if(!KG || !(KG.red[j] || []).length) return; if(!confirm((+j + 1) + "번 빨간펜을 다 지울까요?")) return; KG.red[j] = []; KG.hist = (KG.hist || []).filter(function(x){ return x !== j; }); _kgRepaint(); }
+function kgPenClearAll(){ if(!KG) return; var n = Object.keys(KG.red).filter(function(j){ return (KG.red[j] || []).length; }).length; if(!n) return; if(!confirm("빨간펜을 전부 지울까요?")) return; KG.red = {}; KG.hist = []; _kgRepaint(); }
 function kgLine(){ if(!KG) return; KG.line = !KG.line; _kgRedraw(); }
 document.addEventListener("keydown", function(e){ if(typeof KG === "undefined" || !KG || !KG.pen || !document.getElementById("kgBox")) return; if((e.ctrlKey || e.metaKey) && (e.key === "z" || e.key === "Z") && !/INPUT|TEXTAREA/.test((e.target && e.target.tagName) || "")){ e.preventDefault(); kgPenUndo(); } });
 // 펜 색·두께 — 획마다 sk.c(색)·sk.w(두께 배수)·sk.a(투명도, 형광펜) 붙여 둠
@@ -576,14 +586,16 @@ function _kgPads(){
     var j = +cv.dataset.j, dpr = window.devicePixelRatio || 1, cur = null, g = null;
     var fit = function(){ var W = cv.clientWidth, H = cv.clientHeight; if(!W || !H) return; cv.width = W * dpr; cv.height = H * dpr; g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); (KG.red[j] || []).forEach(function(sk){ _kgStroke(g, sk, W, H, 3); }); };
     var paint = function(){ if(!g) return; g.clearRect(0, 0, cv.clientWidth, cv.clientHeight); (KG.red[j] || []).forEach(function(sk){ _kgStroke(g, sk, cv.clientWidth, cv.clientHeight, 3); }); };
-    var im = cv.previousElementSibling; if(im && !im.complete) im.onload = fit; fit();
+    var im = cv.previousElementSibling, keepAr = function(){ if(im && im.naturalWidth){ KG.ar = KG.ar || {}; KG.ar[j] = im.naturalWidth + "/" + im.naturalHeight; } };
+    if(im && !im.complete) im.onload = function(){ keepAr(); fit(); }; else keepAr();
+    fit(); cv._paint = paint;
     var pos = function(e){ var r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
     cv.addEventListener("pointerdown", function(e){ if(!KG || !KG.pen) return; e.preventDefault(); if(!g) fit(); try { cv.setPointerCapture(e.pointerId); } catch(x){} cur = [pos(e)]; var C = KG_COLORS[KG.ci || 0], Wd = KG_WIDTHS[KG.wi == null ? 1 : KG.wi]; cur.c = C[0]; cur.a = C[2] || 1; cur.w = Wd[0] * (C[2] ? 3 : 1); (KG.red[j] = KG.red[j] || []).push(cur); (KG.hist = KG.hist || []).push(j); _kgStroke(g, cur, cv.clientWidth, cv.clientHeight, 3); });
     // 📏 Shift 누르고 긋거나 「직선」 켜면 → 처음 점에서 지금 점까지 곧은 줄
     cv.addEventListener("pointermove", function(e){ if(!cur) return; e.preventDefault(); var p = pos(e);
       if(e.shiftKey || KG.line){ cur.length = 1; cur.push(p); paint(); }
       else { cur.push(p); if(cur.a < 1) paint(); else { var sg = cur.slice(-2); sg.c = cur.c; sg.w = cur.w; _kgStroke(g, sg, cv.clientWidth, cv.clientHeight, 3); } } });
-    ["pointerup", "pointercancel"].forEach(function(ev){ cv.addEventListener(ev, function(){ if(cur){ cur = null; _kgDraw(); } }); });
+    ["pointerup", "pointercancel"].forEach(function(ev){ cv.addEventListener(ev, function(){ if(cur){ cur = null; _kgPBUp(j); } }); });
   });
 }
 // 저장용: 그림 + 빨간펜 합치기 → JPEG
@@ -594,8 +606,8 @@ function _kgMerge(src, strokes){
     im.onerror = function(){ ok(""); }; im.src = src;
   });
 }
-function kgMark(j, v){ if(!KG) return; KG.m[j] = v; var sc = document.querySelector("#kgBox > div[style*='max-height']"), y = sc ? sc.scrollTop : 0; _kgDraw(); sc = document.querySelector("#kgBox > div[style*='max-height']"); if(sc) sc.scrollTop = y; }
-function kgAll(){ if(!KG) return; _kgQs().forEach(function(q, j){ if(KG.m[j] !== 0) KG.m[j] = 1; }); _kgDraw(); }
+function kgMark(j, v){ if(!KG) return; KG.m[j] = v; _kgRedraw(); }
+function kgAll(){ if(!KG) return; _kgQs().forEach(function(q, j){ if(KG.m[j] !== 0) KG.m[j] = 1; }); _kgRedraw(); }
 function kgSave(){
   if(!KG) return; var Q = _kgQs(), n = Q.length;
   if(!Q.every(function(q, j){ return KG.m[j] === 1 || KG.m[j] === 0; })) return toast("⭕❌ 를 다 눌러 주세요", true);
