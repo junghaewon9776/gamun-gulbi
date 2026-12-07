@@ -56,13 +56,15 @@ function kdPaper(i){
     var wh = { screen: "폰으로 타자", hand: "폰에 손글씨", paper: "종이에 씀 (폰엔 안 남아요)" }[p.where] || "";
     box.style.cssText = "max-height:70vh;overflow:auto;text-align:left";
     KD_PP = { o: o, p: p };
-    box.innerHTML = (q.length ? '<div style="display:flex;justify-content:flex-end;margin-bottom:6px"><button class="btn" style="background:#b45309;color:#fff;font-weight:800" onclick="kdRegrade()">✏️ 채점 고치기</button></div>' : '')
+    // ✏️ 채점 고치기 — 맨 위에 붙어 있어서 내려가며 봐도 늘 보임 (문제마다 「이 문제 고치기」도)
+    box.innerHTML = (q.length ? '<div style="position:sticky;top:0;z-index:3;background:#fff;display:flex;justify-content:flex-end;padding:4px 0 6px;margin-bottom:6px;box-shadow:0 4px 6px -6px rgba(0,0,0,.4)"><button class="btn" style="background:#b45309;color:#fff;font-weight:800" onclick="kdRegrade()">✏️ 채점 고치기</button></div>' : '')
       + '<div style="font-size:12.5px;color:#475569;margin-bottom:8px">✍️ ' + wh + (p.where === "screen" ? ' · 빨간 글자 = 틀리게 쓴 곳, 노란 칸 = 빠진 것 (␣ = 띄어쓰기)' : '') + '</div>'
       + q.map(function(t, j){
         var body = "";
         if(p.where === "screen") body = '<div style="margin-top:4px;font-size:17px">쓴 것: ' + (a[j] ? (m[j] ? esc(a[j]) : _kdDiff(t, a[j])) : '<span style="color:#94a3b8">(안 썼어요)</span>') + '</div>';
         else if(p.where === "hand") body = '<div style="margin-top:6px">' + ((rimg[j] || img[j]) ? '<img src="' + (rimg[j] || img[j]) + '" alt="쓴 글씨" style="width:100%;max-width:420px;border:2px solid #fbbf24;border-radius:8px;background:#fff">' : '<span style="color:#94a3b8">(안 썼어요)</span>') + '</div>';
         if(memo[j]) body += '<div style="margin-top:4px;font-size:14px;color:#b91c1c;font-weight:700">💬 ' + esc(memo[j]) + '</div>';
+        body += '<div style="text-align:right;margin-top:4px"><button class="btn btn-s" style="background:#b45309;color:#fff;font-weight:800" data-j="' + j + '" onclick="kdRegrade(+this.dataset.j)">✏️ 이 문제 고치기 · 펜 · 메모</button></div>';
         return row(j + 1, m[j], esc(t), body);
       }).join("");
   }).catch(function(e){ var box = document.getElementById("kdPaperBox"); if(box) box.innerHTML = "못 불러왔어요: " + esc(e.message); });
@@ -495,7 +497,7 @@ function _kdPendCard(ids){
     }).join("") + '</div>';
 }
 // ✏️ 이미 채점한 시험 고치기 — 기록(rec)의 문제 번호 + 시험지 문장으로 같은 채점 화면
-function kdRegrade(){
+function kdRegrade(go){
   if(!KD_PP) return; var o = KD_PP.o, p = KD_PP.p, r = o.r, q = p.q || [];
   var res = Array.isArray(r.res) ? r.res : Object.keys(r.res || {}).map(function(j){ return r.res[j]; });
   var m0 = p.m || [], m0a = Array.isArray(m0) ? m0 : Object.keys(m0).map(function(j){ return m0[j]; });
@@ -504,6 +506,17 @@ function kdRegrade(){
   KG = { k: o.k, id: r.id, P: P, p: p, m: q.map(function(t, j){ return m0a[j] ? 1 : 0; }), re: true, old: r.score, red: {}, memo: {}, pen: false };
   openPopup('<h3>✏️ 채점 고치기 · ' + esc((KD[o.k] || {}).name || "") + ' · ' + esc(P.lv) + ' ' + (r.no || "") + '회 <span style="font-weight:400;font-size:13px;color:#64748b">' + esc(P.d) + ' · 지금 ' + (r.score || 0) + '점</span> <button class="close-x" onclick="closePopup()">&times;</button></h3><div id="kgLive" style="margin-bottom:6px">' + _kdLiveMini() + '</div><div id="kgBox"></div>', 560);
   _kgDraw();
+  if(go != null && go >= 0) _kgGoTo(go);
+}
+// 채점 화면 목록에서 j번 문제로 내려가기 (그림이 다 뜬 뒤 위치 잡음)
+function _kgGoTo(j){
+  var sc = document.querySelector("#kgBox > div[style*='max-height']"); if(!sc) return;
+  var ims = Array.prototype.slice.call(sc.querySelectorAll("img"));
+  Promise.all(ims.map(function(im){ return im.complete ? 0 : new Promise(function(ok){ im.onload = im.onerror = ok; setTimeout(ok, 1500); }); })).then(function(){
+    var s2 = document.querySelector("#kgBox > div[style*='max-height']"), el = s2 && s2.children[j]; if(!el) return;
+    s2.scrollTop += el.getBoundingClientRect().top - s2.getBoundingClientRect().top - 4;
+    el.style.boxShadow = "0 0 0 3px #f59e0b"; setTimeout(function(){ el.style.boxShadow = ""; }, 1500);
+  });
 }
 function kdGrade(k, id){
   var P = ((KD[k] || {}).pend || {})[id]; if(!P) return;
