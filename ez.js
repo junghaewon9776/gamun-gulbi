@@ -235,7 +235,7 @@ function dEzItem(){
 //   EZE = { kind: "sale"|"buy", who, open 이전 잔액, ev: [{ dt, t: "sale"|"pay", items: [{ i, q, a }], sale, pay }] }
 var EZE = null;
 function _ezeK(kind){ return kind === "buy" ? { s: "매입", p: "지급", b: "미지급", st: "가져옴", pt: "지급", sAm: "매입금액", pAm: "지급액" } : { s: "매출", p: "입금", b: "미수", st: "가져가심", pt: "입금", sAm: "매출금액", pAm: "입금액" }; }
-function _ezeMD(dt){ var d = new Date(dt + "T00:00:00"); return (d.getMonth() + 1) + "월 " + d.getDate() + "일 (" + "일월화수목금토"[d.getDay()] + ")"; }
+function _ezeMD(dt){ var d = new Date(dt + "T00:00:00"); return d.getFullYear() + "년 " + (d.getMonth() + 1) + "월 " + d.getDate() + "일 (" + "일월화수목금토"[d.getDay()] + ")"; }
 // 기간 고르면 그 앞까지는 '이전 잔액'으로 묶음
 function _ezeCalc(){
   var E = EZE, f = E.f || "", t = E.t || "", open = E.open || 0, R = [], bal;
@@ -291,7 +291,7 @@ function ezEasyPrint(){
 async function ezEasyXl(){
   if(!EZE) return; var EJ; try { EJ = await _loadExcelJS(); } catch(e){ return toast(e.message, true); }
   var K = _ezeK(EZE.kind), C = _ezeCalc(), wb = new EJ.Workbook(), ws = wb.addWorksheet("거래내역", { pageSetup: { paperSize: 9, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0, horizontalCentered: true, printTitlesRow: "7:7", margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 } } });
-  ws.columns = [{ width: 17 }, { width: 11 }, { width: 17 }, { width: 10 }, { width: 18 }, { width: 18 }, { width: 18 }];
+  ws.columns = [{ width: 31 }, { width: 13 }, { width: 17 }, { width: 10 }, { width: 18 }, { width: 18 }, { width: 18 }];
   var thin = { style: "thin", color: { argb: "FF94A3B8" } }, BD = { top: thin, left: thin, bottom: thin, right: thin };
   var fill = function(c){ return { type: "pattern", pattern: "solid", fgColor: { argb: "FF" + c } }; };
   var set = function(r, c, v, o){ var x = ws.getCell(r, c); x.value = v; o = o || {}; x.font = { name: "맑은 고딕", size: o.sz || 15, bold: !!o.b, color: { argb: "FF" + (o.c || "111827") } }; x.alignment = { horizontal: o.h || "center", vertical: "middle", wrapText: true }; if(o.bd !== false) x.border = BD; if(o.f) x.fill = fill(o.f); if(o.n) x.numFmt = '#,##0"' + o.n + '"'; return x; };
