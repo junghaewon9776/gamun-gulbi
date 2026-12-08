@@ -532,7 +532,7 @@ label{display:block;font-size:10px;color:#999;margin-bottom:3px}
 <script src="vend.js?v=20261208vat"></script>
 <script src="price.js?v=20261130p1"></script>
 <script src="bizord.js?v=20261204b2"></script>
-<script src="ez.js?v=20261124a2"></script>
+<script src="ez.js?v=20261208easy"></script>
 <script>
 // 🖱 숫자 칸 위에서 휠 굴려도 숫자 안 바뀌게 (화면만 내려가요) — 시스템 전체
 // 💰 금액 칸 저절로 콤마 (data-won 붙은 칸) — 읽을 땐 _bsN 등이 콤마를 빼고 숫자로 읽어요
@@ -1726,7 +1726,7 @@ function mkTabs(){
   ]});
   // ── 📒 이지판매 자료 (이지판매 엑셀 올려서 어디서든 보기 — 매출처·매입처 원장, 품목 수량) — super/admin ──
   if(ME && (ME.r==="super" || ME.r==="admin") && typeof dEzSale==="function") cats.push({id:"ez",label:"📒 이지판매 자료",items:[
-    {k:"ezSale",l:"📤 매출처"},{k:"ezBuy",l:"📥 매입처"},{k:"ezItem",l:"📦 품목 수량"},{k:"ezUp",l:"⬆ 자료 올리기"}
+    {k:"ezSale",l:"📤 매출처"},{k:"ezBuy",l:"📥 매입처"},{k:"ezItem",l:"📦 품목 수량"},{k:"ezEasy",l:"🧾 보기 편한 거래내역"},{k:"ezUp",l:"⬆ 자료 올리기"}
   ]});
   if(ME) cats.push({id:"tkbCal",label:"📅 택배 스케줄",items:[
     {k:"shipCal",l:"📅 택배 스케줄"}
@@ -6280,6 +6280,7 @@ function _drawInner(){
   else if(CTAB=="ezBuy")el.innerHTML=dEzBuy();
   else if(CTAB=="ezItem")el.innerHTML=dEzItem();
   else if(CTAB=="ezUp")el.innerHTML=dEzUp();
+  else if(CTAB=="ezEasy")el.innerHTML=dEzEasy();
   else if(CTAB=="frPlan")el.innerHTML=dFrPlan();
   else if(CTAB=="prList")el.innerHTML=dPrList();
   else if(CTAB=="boList")el.innerHTML=dBoList();

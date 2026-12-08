@@ -184,7 +184,7 @@ function _ezLedger(kind, ck){
   var need = Object.keys(ms).filter(function(p){ var a = p.split("|"); return !(EZ.R[a[0]] || {})[a[1]]; });
   if(!EZ.cust && !EZ.cl){ EZ.cl = 1; _ezRef("cust").once("value").then(function(s){ EZ.cust = s.val() || {}; EZ.cl = 0; draw(); }).catch(function(){ EZ.cl = 0; EZ.cust = {}; }); }
   var CI = (EZ.cust || {})[ck] || {}, info = [CI.g, CI.hp, CI.tel, CI.addr, CI.ceo && "대표 " + CI.ceo, CI.bno].filter(Boolean).map(function(v){ return /^0\d{1,2}-?\d{3,4}-?\d{4}$/.test(v) ? '<a href="tel:' + esc(v) + '">' + esc(v) + '</a>' : esc(v); }).join(" · ");
-  var head = '<div class="card" style="margin-bottom:10px;border-left:5px solid ' + K.c + '"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap"><div>' + _ezB("#475569", "← 목록", "EZ.sel='';draw()", "padding:4px 10px;font-size:12.5px") + ' <b style="font-size:18px;margin-left:6px">' + esc(nm || ck) + '</b> <span class="mut" style="font-size:12px">' + K.who + ' 원장 (이지판매)</span></div>' + _ezB("#334155", "🖨 인쇄", "ezPrint('" + kind + "')", "padding:4px 10px;font-size:12.5px") + '</div>' + (info ? '<div style="font-size:12.5px;color:#475569;margin-top:6px">' + info + '</div>' : '') + '</div>';
+  var head = '<div class="card" style="margin-bottom:10px;border-left:5px solid ' + K.c + '"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap"><div>' + _ezB("#475569", "← 목록", "EZ.sel='';draw()", "padding:4px 10px;font-size:12.5px") + ' <b style="font-size:18px;margin-left:6px">' + esc(nm || ck) + '</b> <span class="mut" style="font-size:12px">' + K.who + ' 원장 (이지판매)</span></div>' + _ezB("#0f766e", "🧾 보기 편하게", "ezEasyFromLedger()", "padding:4px 10px;font-size:12.5px") + ' ' + _ezB("#334155", "🖨 인쇄", "ezPrint('" + kind + "')", "padding:4px 10px;font-size:12.5px") + '</div>' + (info ? '<div style="font-size:12.5px;color:#475569;margin-top:6px">' + info + '</div>' : '') + '</div>';
   if(need.length){ if(!EZ.ldg){ EZ.ldg = 1; Promise.all(need.map(function(p){ var a = p.split("|"); return _ezMonth(a[0], a[1]); })).then(function(){ EZ.ldg = 0; draw(); }).catch(function(e){ EZ.ldg = 0; toast(e.message, true); }); }
     return head + '<div class="card mut">📡 ' + need.length + '달치 불러오는 중...</div>'; }
   var L = [];
@@ -227,4 +227,133 @@ function dEzItem(){
   if(!ks.length) return h + '<div class="card mut" style="text-align:center;padding:20px">자료가 없어요</div>';
   var th = function(t, a){ return '<th style="padding:6px 8px;background:#7c3aed;color:#fff;font-size:12.5px;text-align:' + (a || "left") + '">' + t + '</th>'; }, td = function(v, a, ex){ return '<td style="padding:5px 8px;border-bottom:1px solid #f1f5f9;text-align:' + (a || "left") + ';' + (ex || "") + '">' + v + '</td>'; };
   return h + '<div class="card" style="padding:0;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:13.5px"><thead><tr>' + th("품목") + th("규격") + th("들어옴(매입)", "right") + th("나감(매출)", "right") + th("계산 재고", "right") + th("매출 금액", "right") + '</tr></thead><tbody>' + ks.map(function(k){ var x = O[k], st = x.buy - x.sale; return '<tr>' + td('<b>' + esc(x.i) + '</b>') + td(esc(x.s || ""), "", "color:#64748b;font-size:12.5px") + td(x.buy ? _ezW(x.buy) : '-', "right") + td(x.sale ? _ezW(x.sale) : '-', "right") + td('<b style="color:' + (st < 0 ? "#b91c1c" : "#0f172a") + '">' + _ezW(st) + '</b>', "right") + td(x.sm ? _ezW(x.sm) : '', "right", "color:#64748b") + '</tr>'; }).join("") + '</tbody></table></div>';
+}
+
+// ════════ 화면 ④ 🧾 보기 편한 거래내역 — 어르신께 드릴 큰 글씨 거래내역 ════════
+//   ① 이지판매 「매출처원장」(또는 매입처원장) 엑셀을 올리거나  ② 📤 매출처 원장 화면의 [🧾 보기 편하게] 버튼
+//   DB 에 저장 안 함 — 이 화면에서 보고 인쇄·엑셀·PDF 만
+//   EZE = { kind: "sale"|"buy", who, open 이전 잔액, ev: [{ dt, t: "sale"|"pay", items: [{ i, q, a }], sale, pay }] }
+var EZE = null;
+function _ezeK(kind){ return kind === "buy" ? { s: "매입", p: "지급", b: "미지급", st: "가져옴", pt: "지급", sAm: "매입금액", pAm: "지급액" } : { s: "매출", p: "입금", b: "미수", st: "가져가심", pt: "입금", sAm: "매출금액", pAm: "입금액" }; }
+function _ezeMD(dt){ var d = new Date(dt + "T00:00:00"); return (d.getMonth() + 1) + "월 " + d.getDate() + "일 (" + "일월화수목금토"[d.getDay()] + ")"; }
+// 기간 고르면 그 앞까지는 '이전 잔액'으로 묶음
+function _ezeCalc(){
+  var E = EZE, f = E.f || "", t = E.t || "", open = E.open || 0, R = [], bal;
+  E.ev.forEach(function(e){ if(f && e.dt < f){ open += e.sale - e.pay; return; } if(t && e.dt > t) return; R.push(e); });
+  bal = open; var sale = 0, pay = 0;
+  R = R.map(function(e){ bal += e.sale - e.pay; sale += e.sale; pay += e.pay; return Object.assign({}, e, { bal: bal }); });
+  return { open: open, R: R, sale: sale, pay: pay, left: bal };
+}
+function dEzEasy(){
+  var h = '<div class="card" style="margin-bottom:10px;border-left:5px solid #0f766e"><b style="font-size:18px;color:#0f766e">🧾 보기 편한 거래내역</b><div class="mut" style="font-size:12.5px;margin-top:2px;line-height:1.6">어르신께 드릴 큰 글씨 거래내역 — 언제 무엇을 몇 개 가져가셨고, 언제 얼마 입금하셨는지<br>· 이지판매 → <b>매출처원장</b> → 거래처 고르기 → [출 력] → 엑셀 저장 → 아래에 올리기 &nbsp;· 올린 파일은 저장 안 돼요 (이 화면에서만)<br>· 또는 📤 매출처 → 거래처 누르고 → <b>🧾 보기 편하게</b></div>';
+  h += '<div style="margin-top:10px">' + _ezB("#0f766e", "📂 원장 엑셀 올리기", "ezEasyPick()", "padding:9px 18px;font-size:15px") + '</div></div>';
+  if(!EZE) return h;
+  var K = _ezeK(EZE.kind), C = _ezeCalc(), mob = window.innerWidth < 760;
+  h += '<div class="card" style="margin-bottom:10px"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="font-size:18px">' + esc(EZE.who) + '</b><span class="mut" style="font-size:12px">' + esc(EZE.src || "") + '</span><span style="flex:1"></span>';
+  h += '<label style="font-size:13px;font-weight:700">기간 <input type="date" value="' + esc(EZE.f || "") + '" onchange="EZE.f=this.value;draw()" style="padding:4px"> ~ <input type="date" value="' + esc(EZE.t || "") + '" onchange="EZE.t=this.value;draw()" style="padding:4px"></label>' + (EZE.f || EZE.t ? _ezB("#64748b", "전체", "EZE.f=EZE.t='';draw()", "padding:4px 9px;font-size:12px") : '') + '</div>';
+  h += '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;justify-content:flex-end">' + _ezB("#1d4ed8", "🖨 인쇄·PDF", "ezEasyPrint()") + _ezB("#047857", "📊 엑셀", "ezEasyXl()") + '</div></div>';
+  h += '<div class="card" style="padding:' + (mob ? "8px" : "16px") + '">' + _ezeHtml(C, K, mob) + '</div>';
+  return h;
+}
+function _ezeHtml(C, K, mob){
+  var E = EZE, h = '<div style="font-family:\'Malgun Gothic\',sans-serif;color:#111">';
+  var r0 = C.R[0], r1 = C.R[C.R.length - 1];
+  h += '<div style="text-align:center;font-size:' + (mob ? 21 : 26) + 'px;font-weight:900;margin-bottom:2px">' + esc(E.who) + ' 님 거래내역</div><div style="text-align:center;font-size:13px;color:#475569;margin-bottom:12px">' + (r0 ? esc(r0.dt.replace(/-/g, ".")) + ' ~ ' + esc(r1.dt.replace(/-/g, ".")) + ' · ' : '') + '가문굴비</div>';
+  h += '<div style="display:flex;gap:6px;margin-bottom:14px">' + [[K.s + "합계", C.sale, "#fef3c7", "#92400e"], [K.p + "합계", C.pay, "#dcfce7", "#166534"], [K.b + "합계", C.left, "#fee2e2", "#b91c1c"]].map(function(b, i){ return '<div style="flex:1;text-align:center;background:' + b[2] + ';border:1.5px solid ' + b[3] + ';border-radius:8px;padding:8px 4px"><div style="font-size:' + (mob ? 13 : 16) + 'px;font-weight:800;color:' + b[3] + '">' + b[0] + '</div><div style="font-size:' + (mob ? (i == 2 ? 19 : 16) : (i == 2 ? 28 : 22)) + 'px;font-weight:900;color:' + b[3] + '">' + _ezW(b[1]) + '원</div></div>'; }).join("") + '</div>';
+  if(!C.R.length) return h + '<div class="mut" style="text-align:center;padding:20px">이 기간엔 거래가 없어요</div></div>';
+  if(mob){
+    if(C.open) h += '<div style="padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;margin-bottom:6px;font-size:15px;display:flex"><b style="flex:1">이전 ' + K.b + '</b><b style="color:#b91c1c">' + _ezW(C.open) + '원</b></div>';
+    C.R.forEach(function(e){ var S = e.sale > 0;
+      h += '<div style="padding:8px 10px;border:1px solid ' + (S ? "#fcd34d" : "#86efac") + ';background:' + (S ? "#fffbeb" : "#f0fdf4") + ';border-radius:8px;margin-bottom:6px;font-size:15px"><div style="display:flex;gap:6px;align-items:baseline"><b>' + _ezeMD(e.dt) + '</b><b style="color:' + (S ? "#b45309" : "#15803d") + '">' + (S ? K.st : K.pt) + '</b><span style="flex:1"></span><span style="font-size:12px;color:#475569">' + K.b + '</span><b style="color:#b91c1c">' + _ezW(e.bal) + '원</b></div>';
+      e.items.forEach(function(x){ h += '<div style="display:flex;gap:6px;padding-left:6px"><span style="flex:1">' + esc(x.i) + '</span><b>' + _ezW(x.q) + '개</b><span style="min-width:96px;text-align:right">' + _ezW(x.a) + '원</span></div>'; });
+      if(e.pay) h += '<div style="display:flex;padding-left:6px"><span style="flex:1">' + K.pAm + '</span><b style="color:#15803d">' + _ezW(e.pay) + '원</b></div>';
+      h += '</div>'; });
+    return h + '</div>';
+  }
+  var B = "border:1px solid #94a3b8;padding:6px 8px;font-size:16px;", th = function(t){ return '<th style="' + B + 'background:#1e3a8a;color:#fff;font-weight:800">' + t + '</th>'; };
+  h += '<table style="width:100%;border-collapse:collapse"><thead><tr>' + th("날짜") + th("내용") + th("품목") + th("수량") + th(K.sAm) + th(K.pAm) + th(K.b + "잔액") + '</tr></thead><tbody>';
+  if(C.open) h += '<tr style="background:#f1f5f9"><td colspan="6" style="' + B + 'font-weight:800">이전 ' + K.b + ' (앞 기간에서 넘어온 것)</td><td style="' + B + 'text-align:right;font-weight:900;color:#b91c1c">' + _ezW(C.open) + '원</td></tr>';
+  C.R.forEach(function(e){ var S = e.sale > 0, bg = S ? "#fffbeb" : "#f0fdf4", its = e.items.length ? e.items : [null], n = its.length, rs = n > 1 ? ' rowspan="' + n + '"' : '';
+    its.forEach(function(x, j){
+      h += '<tr style="background:' + bg + '">';
+      if(!j) h += '<td' + rs + ' style="' + B + 'white-space:nowrap;text-align:center">' + _ezeMD(e.dt) + '</td><td' + rs + ' style="' + B + 'text-align:center;font-weight:800;color:' + (S ? "#b45309" : "#15803d") + '">' + (S ? K.st : K.pt) + '</td>';
+      h += '<td style="' + B + '">' + (x ? esc(x.i) : '') + '</td><td style="' + B + 'text-align:right;font-weight:800">' + (x && x.q ? _ezW(x.q) + '개' : '') + '</td><td style="' + B + 'text-align:right;color:#b45309">' + (x && x.a ? _ezW(x.a) + '원' : '') + '</td>';
+      if(!j) h += '<td' + rs + ' style="' + B + 'text-align:right;color:#15803d;font-weight:800">' + (e.pay ? _ezW(e.pay) + '원' : '') + '</td><td' + rs + ' style="' + B + 'text-align:right;font-weight:900;color:#b91c1c">' + _ezW(e.bal) + '원</td>';
+      h += '</tr>'; }); });
+  var tq = {}; C.R.forEach(function(e){ e.items.forEach(function(x){ tq[x.i] = (tq[x.i] || 0) + x.q; }); });
+  h += '<tr style="background:#e2e8f0;font-weight:900"><td colspan="3" style="' + B + 'text-align:center">합계</td><td style="' + B + 'text-align:right;font-size:13px">' + Object.keys(tq).map(function(k){ return esc(k) + ' ' + _ezW(tq[k]) + '개'; }).join("<br>") + '</td><td style="' + B + 'text-align:right">' + _ezW(C.sale) + '원</td><td style="' + B + 'text-align:right">' + _ezW(C.pay) + '원</td><td style="' + B + 'text-align:right;color:#b91c1c">' + _ezW(C.left) + '원</td></tr>';
+  return h + '</tbody></table><div style="font-size:12px;color:#475569;margin-top:6px">※ ' + K.b + '잔액 = 지금까지 ' + K.s + '금액 − ' + K.pAm + '</div></div>';
+}
+function ezEasyPrint(){
+  if(!EZE) return; var C = _ezeCalc();
+  if(typeof _docPrint === "function") _docPrint({ title: EZE.who + " 거래내역", html: _ezeHtml(C, _ezeK(EZE.kind), false), key: "gm_ezEasy", xl: "ezEasyXl()" });
+}
+async function ezEasyXl(){
+  if(!EZE) return; var EJ; try { EJ = await _loadExcelJS(); } catch(e){ return toast(e.message, true); }
+  var K = _ezeK(EZE.kind), C = _ezeCalc(), wb = new EJ.Workbook(), ws = wb.addWorksheet("거래내역", { pageSetup: { paperSize: 9, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0, horizontalCentered: true, printTitlesRow: "7:7", margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 } } });
+  ws.columns = [{ width: 17 }, { width: 11 }, { width: 17 }, { width: 10 }, { width: 18 }, { width: 18 }, { width: 18 }];
+  var thin = { style: "thin", color: { argb: "FF94A3B8" } }, BD = { top: thin, left: thin, bottom: thin, right: thin };
+  var fill = function(c){ return { type: "pattern", pattern: "solid", fgColor: { argb: "FF" + c } }; };
+  var set = function(r, c, v, o){ var x = ws.getCell(r, c); x.value = v; o = o || {}; x.font = { name: "맑은 고딕", size: o.sz || 15, bold: !!o.b, color: { argb: "FF" + (o.c || "111827") } }; x.alignment = { horizontal: o.h || "center", vertical: "middle", wrapText: true }; if(o.bd !== false) x.border = BD; if(o.f) x.fill = fill(o.f); if(o.n) x.numFmt = '#,##0"' + o.n + '"'; return x; };
+  ws.mergeCells("A1:G1"); set(1, 1, EZE.who + " 님 거래내역", { sz: 24, b: true, bd: false }); ws.getRow(1).height = 40;
+  var r0 = C.R[0], r1 = C.R[C.R.length - 1];
+  ws.mergeCells("A2:G2"); set(2, 1, (r0 ? r0.dt.replace(/-/g, ".") + " ~ " + r1.dt.replace(/-/g, ".") + "  ·  " : "") + "가문굴비", { sz: 12, c: "475569", bd: false });
+  [[1, 2, K.s + "합계", C.sale, "FEF3C7", "92400E"], [3, 4, K.p + "합계", C.pay, "DCFCE7", "166534"], [5, 7, K.b + "합계", C.left, "FEE2E2", "B91C1C"]].forEach(function(b, i){
+    ws.mergeCells(4, b[0], 4, b[1]); ws.mergeCells(5, b[0], 5, b[1]);
+    set(4, b[0], b[2], { sz: 14, b: true, c: b[5], f: b[4] }); set(5, b[0], b[3], { sz: i == 2 ? 22 : 18, b: true, c: b[5], f: b[4], n: "원" });
+    for(var c = b[0]; c <= b[1]; c++){ ws.getCell(4, c).border = BD; ws.getCell(5, c).border = BD; ws.getCell(4, c).fill = fill(b[4]); ws.getCell(5, c).fill = fill(b[4]); } });
+  ws.getRow(4).height = 26; ws.getRow(5).height = 38;
+  ["날짜", "내용", "품목", "수량", K.sAm, K.pAm, K.b + "잔액"].forEach(function(t, i){ set(7, i + 1, t, { b: true, c: "FFFFFF", f: "1E3A8A" }); }); ws.getRow(7).height = 28;
+  var r = 8;
+  if(C.open){ ws.mergeCells(r, 1, r, 6); set(r, 1, "이전 " + K.b + " (앞 기간에서 넘어온 것)", { b: true, h: "left", f: "F1F5F9" }); set(r, 7, C.open, { b: true, c: "B91C1C", h: "right", f: "F1F5F9", n: "원" }); r++; }
+  C.R.forEach(function(e){ var S = e.sale > 0, bg = S ? "FFFBEB" : "F0FDF4", its = e.items.length ? e.items : [null], a = r;
+    its.forEach(function(x, j){
+      set(r, 1, j ? null : _ezeMD(e.dt), { f: bg }); set(r, 2, j ? null : (S ? K.st : K.pt), { b: true, c: S ? "B45309" : "15803D", f: bg });
+      set(r, 3, x ? x.i : null, { h: "left", f: bg }); set(r, 4, x && x.q ? x.q : null, { b: true, h: "right", f: bg, n: "개" }); set(r, 5, x && x.a ? x.a : null, { c: "B45309", h: "right", f: bg, n: "원" });
+      set(r, 6, j ? null : (e.pay || null), { b: true, c: "15803D", h: "right", f: bg, n: "원" }); set(r, 7, j ? null : e.bal, { b: true, c: "B91C1C", h: "right", f: bg, n: "원" });
+      ws.getRow(r).height = 26; r++; });
+    if(its.length > 1) [1, 2, 6, 7].forEach(function(c){ ws.mergeCells(a, c, r - 1, c); }); });
+  ws.mergeCells(r, 1, r, 4); set(r, 1, "합계", { sz: 16, b: true, f: "E2E8F0" }); set(r, 5, C.sale, { sz: 16, b: true, h: "right", f: "E2E8F0", n: "원" }); set(r, 6, C.pay, { sz: 16, b: true, h: "right", f: "E2E8F0", n: "원" }); set(r, 7, C.left, { sz: 16, b: true, c: "B91C1C", h: "right", f: "E2E8F0", n: "원" }); ws.getRow(r).height = 30;
+  ws.mergeCells(r + 2, 1, r + 2, 7); set(r + 2, 1, "※ " + K.b + "잔액 = 지금까지 " + K.s + "금액 − " + K.pAm, { sz: 11, c: "475569", h: "left", bd: false });
+  var buf = await wb.xlsx.writeBuffer(), a2 = document.createElement("a"); a2.href = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+  a2.download = EZE.who.split(/\s/)[0] + "_거래내역_" + _ezToday().replace(/-/g, "") + ".xlsx"; a2.click(); setTimeout(function(){ URL.revokeObjectURL(a2.href); }, 3000);
+}
+function ezEasyPick(){ var i = document.createElement("input"); i.type = "file"; i.accept = ".xlsx"; i.onchange = function(){ if(i.files.length) ezEasyRead(i.files[0]); }; i.click(); }
+async function ezEasyRead(file){
+  var EJ; try { EJ = await _loadExcelJS(); } catch(e){ return toast(e.message, true); }
+  var wb = new EJ.Workbook(); try { await wb.xlsx.load(await file.arrayBuffer()); } catch(e){ return toast("엑셀을 못 읽었어요 (.xlsx 만)", true); }
+  var r = _ezeParse(wb.worksheets[0]); if(r.err) return toast(r.err, true);
+  r.src = file.name; EZE = r; draw();
+}
+// 이지판매 원장: 머리줄(일자·거래내용·품목명·수량·…합계·수금액·…잔액) · 날짜 있는 줄 = 전표 머리, 날짜 없고 품목 있는 줄 = 그 전표 품목
+function _ezeParse(ws){
+  var who = "", hr = 0, col = null, kind = "sale";
+  for(var r = 1; r <= Math.min(10, ws.rowCount) && !hr; r++){ var H = [];
+    ws.getRow(r).eachCell({ includeEmpty: true }, function(c, n){ H[n - 1] = String(_ezCell(c)); });
+    H.forEach(function(v){ var m = !who && String(v || "").replace(/_x000D_/g, "\n").match(/거래처검색\s*:?\s*([^\r\n]+)/); if(m) who = m[1].trim(); });
+    var Hs = H.map(function(v){ return v.replace(/\s+/g, ""); }), f = function(re){ for(var i = 0; i < Hs.length; i++) if(re.test(Hs[i])) return i + 1; return 0; };
+    if(f(/일자$/) && f(/^품목명$/) && f(/잔액$/)){ hr = r; kind = f(/^매입/) ? "buy" : "sale";
+      col = { d: f(/일자$/), k: f(/^거래내용$/), i: f(/^품목명$/), q: f(/^수량$/), m: f(/^(매출|매입)합계$/), p: f(/^(수금|지급)액$/), dc: f(/에누리$/), b: f(/잔액$/) }; } }
+  if(!hr || !col.m) return { err: "이지판매 「매출처원장」 엑셀이 아니에요 (일자·품목명·잔액 칸이 있어야 해요)" };
+  var ev = [], cur = null, open = 0, N = function(row, c){ return c ? _ezN(_ezCell(row.getCell(c))) : 0; };
+  for(var i = hr + 1; i <= ws.rowCount; i++){ var row = ws.getRow(i), d = _ezDt(_ezCell(row.getCell(col.d))), k = String(col.k ? _ezCell(row.getCell(col.k)) : "").trim(), nm = String(_ezCell(row.getCell(col.i))).trim();
+    if(/누계/.test(k)) continue;
+    if(/전일|이월/.test(k) && !d){ open = N(row, col.b); continue; }
+    if(d){ cur = { dt: d, items: [], sale: N(row, col.m), pay: N(row, col.p) + N(row, col.dc) }; ev.push(cur); if(nm) cur.items.push({ i: nm, q: N(row, col.q), a: N(row, col.m) }); }
+    else if(nm && cur) cur.items.push({ i: nm, q: N(row, col.q), a: N(row, col.m) }); }
+  if(!ev.length) return { err: "거래가 한 줄도 없어요" };
+  if(!who) who = "거래처";
+  return { kind: kind, who: who, open: open, ev: ev, f: "", t: "" };
+}
+// 📤 매출처 원장 화면에서 바로 — 이미 올려 둔 이지판매 자료로
+function ezEasyFromLedger(){
+  var o = EZ.L; if(!o || !o.L.length) return toast("자료가 없어요", true);
+  var ev = [], by = {};
+  o.L.forEach(function(r){ var x = r.x, isM = r.k !== o.kind;
+    if(isM){ ev.push({ dt: x.d, items: [], sale: 0, pay: x.m || 0 }); return; }
+    var key = x.d + "|" + (x.n || ""), e = by[key]; if(!e){ e = by[key] = { dt: x.d, items: [], sale: 0, pay: 0 }; ev.push(e); }
+    e.sale += x.m || 0; if(x.i) e.items.push({ i: x.i, q: x.q || 0, a: x.m || 0 }); });
+  ev.sort(function(a, b){ return a.dt.localeCompare(b.dt) || (a.sale ? -1 : 1) - (b.sale ? -1 : 1); });
+  EZE = { kind: o.kind, who: o.nm, open: 0, ev: ev, f: "", t: "", src: "이지판매 올린 자료" + (EZ.y ? " · " + EZ.y + "년" : "") };
+  CTAB = "ezEasy"; draw(); scrollTo(0, 0);
 }
