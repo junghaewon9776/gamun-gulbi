@@ -46,6 +46,32 @@ function _vdRows(vid){
     return { id: id, x: x, am: am, bal: bal, stock: isSt ? st[nm] : null }; });
 }
 function _vdAmRaw(x){ return x.am !== undefined && x.am !== "" && x.am !== null ? _vdN(x.am) : _vdN(x.qty) * _vdN(x.price); }
+// 부가세: "add" 별도(금액 × 10% 를 세액으로) · "inc" 포함(적은 금액을 공급가 + 세액으로 나눔) · "" 없음
+//   how 가 null 이면 거래처 기본(v.vat). 세액을 직접 적었으면 안 건드림
+function _vdVatOf(vid){ return (((_vdS().v || {})[vid] || {}).vat) || ""; }
+function _vdVatApply(vid, o, how){
+  if(how == null || how === "def") how = _vdVatOf(vid);
+  if(how === "none") return o;
+  if(!how || (o.tax !== undefined && o.tax !== null && o.tax !== "")) return o;
+  var am = o.am !== undefined && o.am !== null && o.am !== "" ? _vdN(o.am) : _vdN(o.qty) * _vdN(o.price);
+  if(!am) return o;
+  if(how === "add") o.tax = Math.round(am * 0.1);
+  else if(how === "inc"){ var na = Math.round(am / 1.1); o.tax = am - na; o.am = na; }
+  return o;
+}
+// 칸에서 바로: 별도 = 금액 그대로 + 세액 10% · 포함 = 금액 칸을 공급가로 줄이고 나머지를 세액
+function _vdVatBtn(P, how){
+  var a = document.getElementById(P + "am"), t = document.getElementById(P + "tax"); if(!a || !t) return;
+  var am = _vdN(a.value); if(!am){ var q = _vdN((document.getElementById(P + "qty") || {}).value), pr = _vdN((document.getElementById(P + "price") || {}).value); am = Math.round(q * pr); }
+  if(!am) return toast("금액(또는 수량·단가)을 먼저 적어 주세요", true);
+  if(how === "add"){ a.value = _wonFmt(am); t.value = _wonFmt(Math.round(am * 0.1)); }
+  else { var na = Math.round(am / 1.1); a.value = _wonFmt(na); t.value = _wonFmt(am - na); }
+  a.dataset.hand = 1;
+}
+function _vdVatSel(id, cur, vid){
+  var d = _vdVatOf(vid), L = { "": "없음", add: "별도 (+10%)", inc: "포함 (나눔)" };
+  return '<select id="' + id + '" style="padding:5px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px"><option value="def"' + (cur == null || cur === "def" ? " selected" : "") + '>거래처 기본 (' + L[d] + ')</option><option value="none"' + (cur === "none" ? " selected" : "") + '>이번엔 없음</option><option value="add"' + (cur === "add" ? " selected" : "") + '>별도 (+10%)</option><option value="inc"' + (cur === "inc" ? " selected" : "") + '>포함 (나눔)</option></select>';
+}
 function _vdAm(x){ return x.fee ? _vdN(x._fam) : _vdAmRaw(x); }
 function _vdLastFee(vid){ var r = null; _vdRows(vid).forEach(function(o){ if(o.x.fee) r = _vdN(o.x.fee); }); return r != null ? r : _vdFeeRate(vid); }   // 이 업체에서 마지막에 쓴 수수료율
 function _vdDaySum(vid, dt){ var t = 0, R = (_vdS().r || {})[vid] || {}; Object.keys(R).forEach(function(k){ var x = R[k]; if(x.dt === dt && _vdIsBuy(x)) t += _vdAmRaw(x); }); return t; }
@@ -184,6 +210,7 @@ function vdVEdit(vid){
   var h = '<h3 style="margin:0 0 10px">' + (vid ? "거래처 수정" : "+ 거래처") + '</h3>' + F("관리번호 (화일철 번호 · 비품 A-01~ · 원료 C-01~)", "vd_no", vid ? v.no : _vdNextNo(v.kind), "예: A01") + F("상호 *", "vd_nm", v.nm, "예: 현대포장상사");
   h += '<label style="font-size:13px;display:block;margin-bottom:8px">어느 장부<select id="vd_kind" onchange="var n=document.getElementById(\'vd_no\');if(n&&!n.dataset.hand)n.value=_vdNextNo(this.value)" style="width:100%;padding:7px;border:1px solid #cbd5e1;border-radius:6px"><option value="bp"' + (v.kind !== "raw" ? " selected" : "") + '>📦 비품 거래 (수량·단가·금액·세액)</option><option value="raw"' + (v.kind === "raw" ? " selected" : "") + '>🐟 원료 구입 (입고·출고·재고)</option></select></label>';
   h += '<label style="font-size:13px;display:block;margin-bottom:8px">수수료 % <span class="mut" style="font-size:11.5px">(원료 구입 — 그날 원료 합계에 붙는 %, 비우면 4%)</span><input id="vd_fee" type="number" step="any" value="' + esc(v.fee == null ? "" : v.fee) + '" placeholder="4" style="width:100%;padding:7px;border:1px solid #cbd5e1;border-radius:6px;box-sizing:border-box"></label>';
+  h += '<label style="font-size:13px;display:block;margin-bottom:8px">부가세 <span class="mut" style="font-size:11.5px">(비품 거래 — 세액 칸을 비워 두면 저절로)</span><select id="vd_vat" style="width:100%;padding:7px;border:1px solid #cbd5e1;border-radius:6px"><option value=""' + (!v.vat ? " selected" : "") + '>없음 · 세액은 직접 적음</option><option value="add"' + (v.vat === "add" ? " selected" : "") + '>별도 — 적은 금액에 10% 더해서 세액</option><option value="inc"' + (v.vat === "inc" ? " selected" : "") + '>포함 — 적은 금액 안에 부가세가 들어 있음 (공급가·세액 나눔)</option></select></label>';
   var LL = v.lbl || {}; h += '<div style="font-size:13px;margin-bottom:8px">장부 칸 이름 <span class="mut" style="font-size:11.5px">(이 업체만 · 비우면 기본 — 예: 운송회사면 품명→운송지, 규격→차량)</span><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:3px">' + [["nm", "품명"], ["spec", "규격"], ["qty", v.kind === "raw" ? "입고" : "수량"], ["price", "단가"]].map(function(p){ return '<input id="vd_l_' + p[0] + '" value="' + esc(LL[p[0]] || "") + '" placeholder="' + p[1] + '" style="padding:6px;border:1px solid #cbd5e1;border-radius:6px;min-width:0">'; }).join("") + '</div></div>';
   h += F("전화번호 및 담당", "vd_tel", v.tel) + F("계좌번호", "vd_acct", v.acct) + F("위치", "vd_loc", v.loc) + F("메모", "vd_note", v.note);
   h += '<div style="display:flex;gap:6px;justify-content:space-between;margin-top:10px"><span>' + (vid ? _vdB("#dc2626", "거래처 지우기", "vdVDel('" + vid + "')") : "") + '</span><span style="display:flex;gap:6px">' + _vdB("#475569", "닫기", "closePopup()") + _vdB("#16a34a", "저장", "vdVSave('" + vid + "')", "padding:8px 18px") + '</span></div>';
@@ -197,6 +224,7 @@ function vdVSave(vid){
   var kd = g("vd_kind") || "bp", no = _vdNoFix(g("vd_no"), kd);
   var dn = Object.keys(V).filter(function(k){ return k !== vid && no && V[k].no === no; }); if(dn.length && !confirm("관리번호 " + no + " 는 「" + V[dn[0]].nm + "」 도 쓰고 있어요. 그래도 저장할까요?")) return;
   var id = vid || "v" + Date.now().toString(36), o = Object.assign({}, V[vid] || {}, { lbl: (function(){ var o = Object.assign({}, ((V[vid] || {}).lbl) || {}); ["nm", "spec", "qty", "price"].forEach(function(f){ var x = g("vd_l_" + f); if(x) o[f] = x; else delete o[f]; }); return Object.keys(o).length ? o : null; })(), no: no, nm: nm, kind: kd, fee: g("vd_fee") === "" ? null : _vdN(g("vd_fee")), tel: g("vd_tel"), acct: g("vd_acct"), loc: g("vd_loc"), note: g("vd_note") });
+  var vt = g("vd_vat"); if(vt && o.kind !== "raw") o.vat = vt; else delete o.vat;
   _vdRef("v/" + id).set(o).then(function(){ VD.D.v = VD.D.v || {}; VD.D.v[id] = o; closePopup(); VD.kind = o.kind; VD.sel = id; toast("저장했어요"); draw(); }).catch(function(e){ toast("저장 실패: " + e.message, true); });
 }
 function vdVDel(vid){
@@ -217,12 +245,12 @@ function _vdBtCols0(raw){ return raw ? [["nm", "품명", "text", 0], ["spec", "�
 function _vdBtDraw(keep){
   var B = VD.bt, vid = B.vid, v = _vdS().v[vid], raw = v.kind === "raw", C = _vdBtCols(raw, vid), K = VD_K[v.kind || "bp"];
   var cg = '<colgroup>' + C.map(function(c){ return '<col' + (c[3] ? ' style="width:' + c[3] + 'px"' : '') + '>'; }).join("") + '<col style="width:80px"></colgroup>';
-  var h = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px"><h3 style="margin:0">📝 ' + _vdNoTag(v) + esc(v.nm) + ' — 등록</h3><label style="font-size:15px;font-weight:800">일자 <input id="bt_dt" type="date" value="' + esc(B.dt) + '" onchange="VD.bt.dt=this.value" style="padding:7px 9px;font-size:15px;border:2px solid ' + K.c + ';border-radius:7px"></label></div>';
+  var h = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px"><h3 style="margin:0">📝 ' + _vdNoTag(v) + esc(v.nm) + ' — 등록</h3><span style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">' + (raw ? '' : '<label style="font-size:13px;font-weight:800">부가세 ' + _vdVatSel("bt_vat", B.vat, vid).replace('<select ', '<select onchange="VD.bt.vat=this.value" ') + '</label>') + '<label style="font-size:15px;font-weight:800">일자 <input id="bt_dt" type="date" value="' + esc(B.dt) + '" onchange="VD.bt.dt=this.value" style="padding:7px 9px;font-size:15px;border:2px solid ' + K.c + ';border-radius:7px"></label></span></div>';
   h += '<datalist id="vbNms">' + _vdNmList(vid).map(function(n){ var f = _vdPriceOf(vid, n); return '<option value="' + esc(n) + '">' + (f ? esc(_vdW(f.price) + "원") : "") + '</option>'; }).join("") + '</datalist>';
   var th = function(c){ return '<th style="padding:6px;text-align:' + (c[2] === "number" ? "right" : "left") + ';white-space:nowrap;font-size:12.5px">' + c[1] + '</th>'; };
   // 입력 줄
   h += '<table style="width:100%;border-collapse:collapse;table-layout:fixed">' + cg + '<tr style="background:' + K.bg + '">' + C.map(th).join("") + '<th></th></tr><tr onkeydown="if(event.key===\'Enter\'){event.preventDefault();_vdNmPick(\'' + vid + '\',\'vb_\');vdBtAdd()}">';
-  C.forEach(function(c){ var ex = c[0] === "nm" ? 'list="vbNms" autocomplete="off" placeholder="' + c[1] + ' (결제는 \'결제\')" onchange="_vdNmPick(\'' + vid + '\',\'vb_\')"' : c[0] === "qty" || c[0] === "price" ? 'step="any" oninput="' + (c[0] === "price" ? "delete this.dataset.auto;" : "") + '_vdRCalc(\'vb_\')"' : c[0] === "am" ? 'step="any" oninput="this.dataset.hand=1"' : c[0] === "tax" ? 'step="any" placeholder="F9=10%" onkeydown="if(event.key===\'F9\'){event.preventDefault();this.value=_wonFmt(Math.round(_vdN(document.getElementById(\'vb_am\').value)*0.1))}"' : c[2] === "number" ? 'step="any"' : '';
+  C.forEach(function(c){ var ex = c[0] === "nm" ? 'list="vbNms" autocomplete="off" placeholder="' + c[1] + ' (결제는 \'결제\')" onchange="_vdNmPick(\'' + vid + '\',\'vb_\')"' : c[0] === "qty" || c[0] === "price" ? 'step="any" oninput="' + (c[0] === "price" ? "delete this.dataset.auto;" : "") + '_vdRCalc(\'vb_\')"' : c[0] === "am" ? 'step="any" oninput="this.dataset.hand=1"' : c[0] === "tax" ? 'step="any" placeholder="F9 별도·F8 포함" onkeydown="if(event.key===\'F9\'||event.key===\'F8\'){event.preventDefault();_vdVatBtn(\'vb_\',event.key===\'F9\'?\'add\':\'inc\')}"' : c[2] === "number" ? 'step="any"' : '';
     if(c[0] !== "nm" && !/placeholder=/.test(ex)) ex += ' placeholder="' + c[1] + '"';
     h += '<td style="padding:4px 2px"><input id="vb_' + c[0] + '" ' + (VD_WON[c[0]] ? 'type="text" inputmode="numeric" data-won' : 'type="' + c[2] + '"') + ' ' + ex + ' style="width:100%;padding:8px 6px;font-size:14px;border:2px solid #93c5fd;border-radius:6px;box-sizing:border-box' + (c[2] === "number" ? ";text-align:right" : "") + '"></td>'; });
   h += '<td style="padding:4px 2px">' + _vdB("#0369a1", "＋ 추가", "vdBtAdd()", "width:100%;padding:8px 4px;font-weight:800") + '</td></tr></table>';
@@ -243,8 +271,9 @@ function _vdBtDraw(keep){
 function vdBtAdd(){
   var B = VD.bt; if(!B) return; var raw = _vdS().v[B.vid].kind === "raw", C = _vdBtCols(raw, B.vid), x = {};
   C.forEach(function(c){ var e = document.getElementById("vb_" + c[0]), s2 = e ? String(e.value).trim() : ""; if(s2 === "") return; x[c[0]] = c[2] === "number" ? _vdN(s2) : s2; });
-  if(!x.nm && !x.qty && !x.am && !x.pay && !x.out) return toast("품명이나 숫자를 적어 주세요", true);
-  if(!x.qty && !x.am && !x.pay && !x.out && String(x.nm || "").trim() !== "수수료") return toast("수량이나 금액(또는 낸 돈)을 적어 주세요", true);
+  if(!x.nm && !x.qty && !x.am && !x.pay && !x.out && !x.tax) return toast("품명이나 숫자를 적어 주세요", true);
+  if(!raw) _vdVatApply(B.vid, x, B.vat);
+  if(!x.qty && !x.am && !x.pay && !x.out && !x.tax && String(x.nm || "").trim() !== "수수료") return toast("수량이나 금액(또는 낸 돈)을 적어 주세요", true);
   x = _vdFeeFix(B.vid, x);
   if(x.am == null && x.qty && x.price && !x.fee) x.am = Math.round(x.qty * x.price);
   var d = document.getElementById("bt_dt"); if(d && d.value) B.dt = d.value;
@@ -323,7 +352,7 @@ function _vdInRow(vid, rid, x, raw){
   var key = ' onkeydown="if(event.key===\'Enter\'){event.preventDefault();' + (P === "vn_" ? "_vdNmPick('" + vid + "','vn_');" : "") + 'vdRSave(\'' + vid + '\',\'' + (rid || "") + '\',\'buy\',\'' + P + '\')}' + (rid ? 'else if(event.key===\'Escape\'){VD.edit=\'\';draw()}' : '') + '"';
   var h = '<tr' + key + ' style="background:' + (rid ? "#eff6ff" : "#f0f9ff") + '">' + I("dt", "date", "", 128) + I("nm", "text", 'list="vdNms" autocomplete="off" placeholder="' + (rid ? "" : LB.nm + " (결제는 \'결제\')") + '" onchange="_vdNmPick(\'' + vid + '\',\'' + P + '\')"', 130) + I("spec", "text", 'onchange="if(document.getElementById(\'' + P + 'nm\').value){var p=document.getElementById(\'' + P + 'price\');if(p)p.dataset.auto=1;_vdNmPick(\'' + vid + '\',\'' + P + '\')}"', 60) + I("qty", "number", num, 60) + I("price", "number", num.replace('oninput="', 'oninput="delete this.dataset.auto;'), 80);
   if(raw) h += I("out", "number", 'step="any"', 55) + I("am", "number", 'step="any" oninput="this.dataset.hand=1"' + hand, 90);
-  else h += I("am", "number", 'step="any" oninput="this.dataset.hand=1"' + hand, 90) + I("tax", "number", 'step="any" placeholder="F9=10%" onkeydown="if(event.key===\'F9\'){event.preventDefault();this.value=_wonFmt(Math.round(_vdN(document.getElementById(\'' + P + 'am\').value)*0.1))}"', 70);
+  else h += I("am", "number", 'step="any" oninput="this.dataset.hand=1"' + hand, 90) + I("tax", "number", 'step="any" placeholder="F9별도 F8포함" onkeydown="if(event.key===\'F9\'||event.key===\'F8\'){event.preventDefault();_vdVatBtn(\'' + P + '\',event.key===\'F9\'?\'add\':\'inc\')}"', 70);
   h += I("pay", "number", 'step="any"', 80) + '<td style="border-bottom:1px solid #bfdbfe"></td>' + I("note", "text", "", 80) + (raw ? '<td style="border-bottom:1px solid #bfdbfe"></td>' : '');
   h += '<td style="padding:3px 2px;border-bottom:1px solid #bfdbfe;white-space:nowrap">' + (rid ? _vdB("#16a34a", "저장", "vdRSave('" + vid + "','" + rid + "','buy','ve_')", "padding:4px 8px;font-size:12px") + _vdB("#94a3b8", "취소", "VD.edit='';draw()", "padding:4px 7px;font-size:12px;margin-left:2px") + _vdB("#dc2626", "🗑", "vdRDel('" + vid + "','" + rid + "')", "padding:4px 6px;font-size:12px;margin-left:2px") : _vdB("#16a34a", "＋ 넣기", "vdRSave('" + vid + "','','buy','vn_')", "padding:5px 10px;font-size:12.5px")) + '</td></tr>';
   return h;
@@ -405,7 +434,8 @@ function vdREdit(vid, rid, mode){
   else { var LB = _vdLb(vid); h += F(LB.nm + " (고르면 단가 불러와요)", "vr_nm", x.nm, "text", 'list="vdNms" autocomplete="off" onchange="_vdNmPick(\'' + vid + '\')"') + F(LB.spec, "vr_spec", x.spec, "text", 'onchange="var p=document.getElementById(\'vr_price\');if(p)p.dataset.auto=1;_vdNmPick(\'' + vid + '\')"') + F(raw ? LB.qty + " (산 수량)" : LB.qty, "vr_qty", x.qty, "number", num) + F(LB.price, "vr_price", x.price, "number", num.replace('oninput="', 'oninput="delete this.dataset.auto;'));
     if(raw) h += F("출고 (가져온 수량)", "vr_out", x.out, "number", 'step="any" inputmode="decimal"');
     h += F("금액", "vr_am", x.am, "number", 'step="any" inputmode="numeric" oninput="this.dataset.hand=1;_vdRCalc()"' + (x.am !== undefined && x.am !== "" && _vdN(x.am) !== _vdN(x.qty) * _vdN(x.price) ? ' data-hand="1"' : ''));
-    if(!raw) h += '<label style="font-size:13px;display:flex;flex-direction:column;gap:2px">세액<span style="display:flex;gap:4px"><input id="vr_tax" type="text" inputmode="numeric" data-won value="' + esc(x.tax == null ? "" : _wonFmt(x.tax)) + '" style="flex:1;padding:7px;border:1px solid #cbd5e1;border-radius:6px;min-width:0"><button class="btn" style="background:#0369a1;color:#fff;padding:4px 8px;font-size:12px" onclick="var a=document.getElementById(\'vr_am\');document.getElementById(\'vr_tax\').value=_wonFmt(Math.round(_vdN(a.value)*0.1))">10%</button></span></label>';
+    if(!raw) h += '<label style="font-size:13px;display:flex;flex-direction:column;gap:2px">세액<span style="display:flex;gap:4px"><input id="vr_tax" type="text" inputmode="numeric" data-won value="' + esc(x.tax == null ? "" : _wonFmt(x.tax)) + '" style="flex:1;padding:7px;border:1px solid #cbd5e1;border-radius:6px;min-width:0"><button class="btn" style="background:#0369a1;color:#fff;padding:4px 8px;font-size:12px" onclick="_vdVatBtn(\'vr_\',\'add\')">별도 10%</button><button class="btn" style="background:#7c3aed;color:#fff;padding:4px 8px;font-size:12px" onclick="_vdVatBtn(\'vr_\',\'inc\')">포함 나누기</button></span></label>';
+    if(!raw) h += '<label style="font-size:13px;display:flex;flex-direction:column;gap:2px">세액 비워 두면' + _vdVatSel("vr_vat", rid ? "none" : "def", vid) + '</label>';
     h += F("같이 낸 돈 (입출금내역)", "vr_pay", x.pay, "number", 'step="any" inputmode="numeric"') + F("비고", "vr_note", x.note); }
   h += '</div><div id="vr_hint" style="font-size:12.5px;margin-top:8px;min-height:16px"></div><div style="display:flex;gap:6px;justify-content:space-between;margin-top:12px"><span>' + (rid ? _vdB("#dc2626", "이 줄 지우기", "vdRDel('" + vid + "','" + rid + "')") : "") + '</span><span style="display:flex;gap:6px">' + _vdB("#475569", "닫기", "closePopup()") + _vdB("#16a34a", "저장", "vdRSave('" + vid + "','" + rid + "','" + mode + "')", mob ? "padding:12px 26px;font-size:16px" : "padding:8px 18px") + '</span></div>';
   openPopup(h, mob ? 380 : 520);
@@ -430,12 +460,13 @@ function _vdRawEdit(vid, rid, mode, x){
 }
 function _vdOutHint(vid){ var n = document.getElementById("vr_nm"), el = document.getElementById("vr_hint"); if(!n || !el) return; var st = null; _vdStock(vid).forEach(function(s2){ if(s2.nm === n.value.trim()) st = s2.st; }); el.innerHTML = n.value.trim() ? (st == null ? '<span style="color:#94a3b8">이 거래처에 입고된 적 없는 품명이에요</span>' : '📦 ' + esc(_vdS().v[vid].nm) + '에 남은 재고 <b style="color:#0369a1">' + _vdQ(st) + '</b>') : ''; }
 function _vdRCalc(P){ P = P || "vr_"; var a = document.getElementById(P + "am"); if(!a || a.dataset.hand) return; var q = _vdN((document.getElementById(P + "qty") || {}).value), p = _vdN((document.getElementById(P + "price") || {}).value); a.value = q && p ? _wonFmt(Math.round(q * p)) : ""; }
-function vdRSave(vid, rid, mode, P){ P = P || "vr_";
+function vdRSave(vid, rid, mode, P){ P = P || "vr_"; var raw0 = ((_vdS().v || {})[vid] || {}).kind === "raw";
   var g = function(id){ var e = document.getElementById(id); return e ? String(e.value).trim() : ""; }, nb = function(id){ var s = g(id); return s === "" ? null : _vdN(s); };
   var o = { dt: g(P + "dt"), nm: g(P + "nm"), note: g(P + "note"), pay: nb(P + "pay") };
   if(mode !== "pay"){ o.spec = g(P + "spec"); o.qty = nb(P + "qty"); o.price = nb(P + "price"); o.out = nb(P + "out"); o.am = nb(P + "am"); o.tax = nb(P + "tax"); }
   if(!o.dt){ VD.more = ""; return toast("일자를 넣어 주세요", true); }
-  if(!o.pay && !o.am && !o.qty && !o.out && String(o.nm || "").trim() !== "수수료"){ VD.more = ""; return toast(mode === "pay" ? "낸 돈을 적어 주세요" : "수량이나 금액을 적어 주세요", true); }
+  if(mode !== "pay" && !raw0) _vdVatApply(vid, o, P === "vr_" ? (document.getElementById("vr_vat") || {}).value : P === "ve_" ? "none" : null);
+  if(!o.pay && !o.am && !o.qty && !o.out && !o.tax && String(o.nm || "").trim() !== "수수료"){ VD.more = ""; return toast(mode === "pay" ? "낸 돈을 적어 주세요" : "수량이나 금액을 적어 주세요", true); }
   Object.keys(o).forEach(function(k){ if(o[k] === null || o[k] === "") delete o[k]; });
   var old = rid ? ((_vdS().r || {})[vid] || {})[rid] : null; o.at = old && old.at ? old.at : Date.now(); o.by = ME ? ME.n || ME.id || "" : "";
   o = _vdFeeFix(vid, o);
