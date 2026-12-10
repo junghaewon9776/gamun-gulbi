@@ -1372,6 +1372,22 @@ async function login(){
   }
 }
 
+// 🔄 새로고침 때 메뉴별로 따로 불러 둔 자료(부세·거래처장부·원료·엮거리·업체주문·단가·할일·소방·해썹·이지판매)도 비움
+//   → 그 화면을 다시 그릴 때 서버에서 새로 받음 (다른 컴퓨터에서 고친 것도 보이게)
+function _gmModReset(){
+  try{
+    if(typeof BS!=="undefined" && !BS.loading){ BS.ALL=null; if(typeof BS_PUB!=="undefined"){ BS_PUB=null; BS_PUB_S=""; } }
+    if(typeof VD!=="undefined" && !VD.loading) VD.D=null;
+    if(typeof RW!=="undefined" && !RW.loading) RW.D=null;
+    if(typeof YK!=="undefined" && !YK.loading){ YK.D=null; YK.info=null; }
+    if(typeof BO!=="undefined" && !BO.loading){ BO.C=null; BO.D={}; BO.M=null; }
+    if(typeof PR!=="undefined" && !PR.loading) PR.D=null;
+    if(typeof TD!=="undefined" && !TD.loading) TD.D=null;
+    if(typeof FR!=="undefined" && !FR.loading) FR.D=null;
+    if(typeof HC!=="undefined" && !HC.loading) HC.D=null;
+    if(typeof EZ!=="undefined" && !EZ.loading){ EZ.s=null; EZ.R={}; EZ.cust=null; }
+  }catch(e){}
+}
 // 서버에서 최신 데이터 다시 가져와 화면 갱신
 async function refreshData(showToast){
   if(!CID)return;
@@ -1408,6 +1424,7 @@ async function refreshData(showToast){
   PUR_LOADED = true; // 물품/구매 데이터 로드 완료 플래그
   fixDates();
   // 참가자 데이터는 위에서 이미 loadApply_ 로 새로 로드했으므로 여기서 null 시키지 않음
+  _gmModReset();
   drawEventBar();
   mkTabs();
   draw();
