@@ -695,7 +695,7 @@ function dBsStock(){
     h += '<td ' + C + '>' + (isIn ? '<b style="color:#16a34a">+' + _bsW(e.qty) + '</b>' : '') + '</td><td ' + C + '>' + (isSale ? '<b style="color:#be185d">−' + _bsW(e.qty) + '</b>' : !isIn ? '<b style="color:#2563eb">−' + _bsW(e.qty) + '</b>' : '') + '</td>';
     h += '<td ' + C + '>' + (e.fridge < 0 ? '<span style="background:#dc2626;color:#fff;border-radius:8px;padding:1px 7px;font-weight:800">' + _bsW(-e.fridge) + ' 모자람</span>' : '<b>' + _bsW(e.fridge) + '</b>') + '</td>';
     h += '<td ' + C + '>' + (!isIn ? '' : e.busanS < 0 ? '<span style="background:#ea580c;color:#fff;border-radius:8px;padding:1px 7px;font-weight:800">' + (e.from ? esc(e.from) + ' ' : '') + '발주보다 ' + _bsW(-e.busanS) + ' 더</span>' : _bsW(e.busanS)) + '</td>';
-    h += '<td style="padding:6px;border-bottom:1px solid #f1f5f9;font-size:12px;color:#475569">' + (isIn ? "🚚 입고" : isSale ? "📤 판매 → " : "🧊 해동 ") + esc(e.note) + (e.t === "work" ? ' <span style="display:inline-block;background:' + (e.days >= 25 ? "#fef3c7;border:1px solid #d97706;color:#92400e" : "#ecfeff;border:1px solid #0e7490;color:#0e7490") + ';border-radius:8px;padding:0 6px;font-weight:800;white-space:nowrap">' + (e.hold ? '🧊 널기 보류' : (e.days ? e.days + '일 ' + (e.days >= 25 ? '🐢 ' : '') : '') + (e.dry ? _bsMS(e.dry) + ' 널기' : '') + (e.walk ? ' → ' + _bsMS(e.walk) + ' 걷기' : '')) + '</span>' : '') + (ovW ? '<div style="margin-top:2px"><span style="font-size:11px;color:#fff;background:#dc2626;border-radius:8px;padding:0 6px;font-weight:800">⚠ 건조장 자리 넘침 ' + esc(ovf.ids[e.id].join("·")) + '</span></div><div style="text-align:left">' + _bsLapTxt({ id: e.id }, ovf).replace(/margin:2px auto 0/g, "margin:2px 0 0") + '</div>' : slW ? '<div style="margin-top:2px"><span style="font-size:11px;color:#fff;background:#f59e0b;border-radius:8px;padding:0 6px;font-weight:800">≈ 살짝 넘침 · 널 수 있겠음</span></div>' : '') + '</td><td style="padding:6px;border-bottom:1px solid #f1f5f9;text-align:center">' + (can ? (isIn ? _bsB("#2563eb", "수정", "bsInEdit('" + e.id + "')", "padding:3px 9px") : isSale ? _bsB("#be185d", "수정", "bsSaleEdit('" + e.id + "')", "padding:3px 9px") : _bsB("#0e7490", "작업", "bsWorkEdit('" + e.id + "')", "padding:3px 9px")) : "") + '</td></tr>';
+    h += '<td style="padding:6px;border-bottom:1px solid #f1f5f9;font-size:12px;color:#475569">' + (isIn ? "🚚 입고" : isSale ? "📤 판매 → " : "🧊 해동 ") + esc(e.note) + (e.t === "work" ? ' <span style="display:inline-block;background:' + (e.days >= 25 ? "#fef3c7;border:1px solid #d97706;color:#92400e" : "#ecfeff;border:1px solid #0e7490;color:#0e7490") + ';border-radius:8px;padding:0 6px;font-weight:800;white-space:nowrap">' + (e.hold ? '🧊 널기 보류' : (e.days ? e.days + '일 ' + (e.days >= 25 ? '🐢 ' : '') : '') + (e.dry ? _bsMS(e.dry) + ' 널기' : '') + (e.walk ? ' → ' + _bsMS(e.walk) + ' 걷기' : '')) + '</span>' : '') + (ovW ? '<div style="margin-top:2px"><span style="font-size:11px;color:#fff;background:#dc2626;border-radius:8px;padding:0 6px;font-weight:800">⚠ 건조장 자리 넘침 ' + esc(ovf.ids[e.id].join("·")) + '</span></div><div style="text-align:left">' + _bsLapTxt({ id: e.id }, ovf).replace(/margin:2px auto 0/g, "margin:2px 0 0") + '</div>' : slW ? '<div style="margin-top:2px"><span style="font-size:11px;color:#fff;background:#f59e0b;border-radius:8px;padding:0 6px;font-weight:800">≈ 살짝 넘침 · 널 수 있겠음</span></div>' : '') + '</td><td style="padding:6px;border-bottom:1px solid #f1f5f9;text-align:center">' + (can ? (isIn ? _bsB("#2563eb", "수정", "bsInDay('" + e.dt + "')", "padding:3px 9px") : isSale ? _bsB("#be185d", "수정", "bsSaleEdit('" + e.id + "')", "padding:3px 9px") : _bsB("#0e7490", "작업", "bsWorkEdit('" + e.id + "')", "padding:3px 9px")) : "") + '</td></tr>';
   });
   h += '</tbody></table></div></div>';
   return h;
@@ -810,6 +810,76 @@ function bsSaleSave(id){
   ref.set(v).then(function(){ S.sale = S.sale || {}; S.sale[key] = v; closePopup(); toast("📤 판매 저장했어요"); draw(); }).catch(function(e){ toast("저장 실패: " + e.message, true); });
 }
 function bsSaleDel(id){ var x = _bsS().sale[id]; if(!confirm(x.dt + " " + x.item + " " + _bsW(x.qty) + "개 판매를 지울까요?")) return; _bsRef("sale/" + id).remove().then(function(){ delete BS.ALL[BS.cur].sale[id]; closePopup(); toast("지웠어요"); draw(); }); }
+// 🚚 같은 날짜 입고 한꺼번에 고치기 — 그 날 들어오는 줄을 한 창에: 품목·수량·거래처·비고 고치기 · 줄 추가·빼기 · 합계(한 차 목표와 비교)
+function bsInDay(dt){
+  var S = _bsS(), rows = Object.keys(S.inb || {}).filter(function(i){ return S.inb[i].dt === dt; }).map(function(i){ var x = S.inb[i]; return { id: i, item: x.item || "", qty: _bsN(x.qty), from: x.from || "", note: x.note || "", del: false }; });
+  rows.sort(function(a, b){ return a.from.localeCompare(b.from) || _bsMi(a.item) - _bsMi(b.item); });
+  BS.id = { dt0: dt, dt: dt, rows: rows, tgt: BS.idTgt || 2250 }; _bsIdDraw();
+}
+function _bsIdDraw(){
+  var B = BS.id, items = _bsSummary();
+  var inS = 'padding:7px;font-size:14px;border:1px solid #93c5fd;border-radius:6px;box-sizing:border-box;width:100%';
+  var h = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px"><h3 style="margin:0">🚚 ' + _bsMS(B.dt0) + ' 입고 한꺼번에 고치기</h3><span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><label style="font-size:13.5px;font-weight:800">들어오는 날 <input id="id_dt" type="date" value="' + esc(B.dt) + '" onchange="BS.id.dt=this.value" style="padding:6px;font-size:14px;border:2px solid #0e7490;border-radius:7px"></label>' + _bsB("#475569", "닫기", "bsIdClose()") + '</span></div>';
+  h += '<datalist id="idItems">' + items.map(function(r){ return '<option value="' + esc(r.k) + '">' + esc(_bsLbl(r.k)) + '</option>'; }).join("") + '</datalist>' + _bsFromList("idFroms");
+  h += '<div style="max-height:52vh;overflow:auto;border:1px solid #e2e8f0;border-radius:8px"><table style="width:100%;border-collapse:collapse;table-layout:fixed;font-size:13.5px"><colgroup><col style="width:22%"><col style="width:15%"><col style="width:20%"><col><col style="width:62px"></colgroup><thead><tr style="background:#ecfeff;position:sticky;top:0;z-index:1"><th style="padding:6px;text-align:left">품목</th><th style="padding:6px;text-align:right">수량 (개)</th><th style="padding:6px;text-align:left">거래처</th><th style="padding:6px;text-align:left">비고 · 거래처에 남은 것</th><th style="padding:6px">빼기</th></tr></thead><tbody>';
+  B.rows.forEach(function(r, i){
+    var off = r.del ? 'opacity:.4;text-decoration:line-through;' : '';
+    h += '<tr style="' + off + (r.id ? '' : 'background:#f0fdf4;') + '"><td style="padding:3px 2px;border-bottom:1px solid #f1f5f9"><input value="' + esc(r.item) + '" list="idItems" autocomplete="off" placeholder="품목" oninput="_bsIdSet(' + i + ',\'item\',this.value)" style="' + inS + ';font-weight:800"' + (r.del ? ' disabled' : '') + '>' + (r.id ? '' : '<div style="font-size:10.5px;color:#16a34a;font-weight:700">새 줄</div>') + '</td>';
+    h += '<td style="padding:3px 2px;border-bottom:1px solid #f1f5f9"><input type="number" inputmode="numeric" value="' + (r.qty || "") + '" placeholder="수량" oninput="_bsIdSet(' + i + ',\'qty\',this.value)" style="' + inS + ';text-align:right;font-weight:800"' + (r.del ? ' disabled' : '') + '></td>';
+    h += '<td style="padding:3px 2px;border-bottom:1px solid #f1f5f9"><input value="' + esc(r.from) + '" list="idFroms" placeholder="거래처" oninput="_bsIdSet(' + i + ',\'from\',this.value)" style="' + inS + '"' + (r.del ? ' disabled' : '') + '></td>';
+    h += '<td style="padding:3px 2px;border-bottom:1px solid #f1f5f9"><input value="' + esc(r.note) + '" placeholder="비고" oninput="_bsIdSet(' + i + ',\'note\',this.value)" style="' + inS + '"' + (r.del ? ' disabled' : '') + '><div id="idL' + i + '" style="font-size:11.5px;line-height:1.3;margin-top:1px"></div></td>';
+    h += '<td style="padding:3px 2px;border-bottom:1px solid #f1f5f9;text-align:center">' + (r.del ? _bsB("#0e7490", "되살림", "BS.id.rows[" + i + "].del=false;_bsIdDraw()", "padding:4px 6px;font-size:11.5px") : _bsB("#dc2626", "✕", "_bsIdDel(" + i + ")", "padding:4px 10px")) + '</td></tr>';
+  });
+  if(!B.rows.length) h += '<tr><td colspan="5" style="padding:20px;text-align:center;color:#94a3b8">줄이 없어요 — 아래 ＋ 줄 추가</td></tr>';
+  h += '</tbody></table></div>';
+  h += '<div style="display:flex;gap:6px;margin-top:6px">' + _bsB("#0e7490", "＋ 줄 추가", "_bsIdAdd()", "padding:8px 14px;font-weight:800") + '</div>';
+  h += '<div id="idTot" style="margin-top:8px"></div>';
+  h += '<div style="display:flex;justify-content:flex-end;gap:6px;margin-top:10px">' + _bsB("#475569", "닫기", "bsIdClose()", "padding:9px 18px;font-size:14px") + _bsB("#16a34a", "💾 한꺼번에 저장", "bsIdSave()", "padding:9px 24px;font-size:14px;font-weight:800") + '</div>';
+  openPopup(h, 860); _bsIdCalc();
+}
+function _bsIdSet(i, k, v){ var r = BS.id.rows[i]; r[k] = k === "qty" ? _bsN(v) : String(v); r.dirty = true; _bsIdCalc(); }
+function _bsIdDel(i){ var r = BS.id.rows[i]; if(!r.id){ BS.id.rows.splice(i, 1); } else r.del = true; _bsIdDraw(); }
+function _bsIdAdd(){ var L = BS.id.rows, last = L[L.length - 1]; L.push({ id: "", item: "", qty: 0, from: last ? last.from : (BS.ibFrom || ""), note: "", del: false }); _bsIdDraw();
+  setTimeout(function(){ var t = document.querySelectorAll("#popBody tbody tr"), r = t[t.length - 1]; if(r){ var e = r.querySelector("input"); if(e) e.focus(); } }, 30); }
+function bsIdClose(){ var B = BS.id; if(B && (B.dt !== B.dt0 || B.rows.some(function(r){ return r.dirty || r.del || !r.id; })) && !confirm("고친 것을 저장하지 않고 닫을까요?")) return; BS.id = null; closePopup(); }
+// 합계 · 줄마다 거래처 남은 것 (이 창 줄들은 화면에 적힌 대로 계산)
+function _bsIdCalc(){
+  var B = BS.id, S = _bsS(), mine = {}, live = B.rows.filter(function(r){ return !r.del; });
+  B.rows.forEach(function(r){ if(r.id) mine[r.id] = 1; });
+  var key = function(f, k){ return (f || BS_NOFROM) + "\u0001" + k; }, ord = {}, inq = {}, here = {};
+  Object.keys(S.items || {}).forEach(function(k){ if(_bsN(S.items[k].order)) ord[key("", k)] = (ord[key("", k)] || 0) + _bsN(S.items[k].order); });
+  Object.keys(S.ord || {}).forEach(function(i){ var o = S.ord[i]; ord[key(o.from, o.item)] = (ord[key(o.from, o.item)] || 0) + _bsN(o.qty); });
+  Object.keys(S.inb || {}).forEach(function(i){ if(mine[i]) return; var x = S.inb[i]; inq[key(x.from, x.item)] = (inq[key(x.from, x.item)] || 0) + _bsN(x.qty); });
+  live.forEach(function(r){ var k = key(r.from.trim(), r.item.trim()); here[k] = (here[k] || 0) + r.qty; });
+  B.rows.forEach(function(r, i){ var el = document.getElementById("idL" + i); if(!el) return; if(r.del || !r.item.trim()){ el.innerHTML = ""; return; }
+    var k = key(r.from.trim(), r.item.trim()), o = ord[k] || 0, before = o - (inq[k] || 0), after = before - (here[k] || 0);
+    el.innerHTML = !o ? '<span style="color:#92400e">' + esc(r.from.trim() || BS_NOFROM) + ' 발주 기록 없음</span>' : '<span style="color:#475569">' + esc(r.from.trim() || BS_NOFROM) + ' 발주 ' + _bsW(o) + ' · 다른 날 들어옴 ' + _bsW(inq[k] || 0) + ' → 이 날 것까지 넣으면 </span><b style="color:' + (after < 0 ? "#dc2626" : "#166534") + '">' + (after < 0 ? _bsW(-after) + '개 더 들어옴 ⚠' : '남은 ' + _bsW(after) + '개') + '</b>'; });
+  var tot = live.reduce(function(a, r){ return a + r.qty; }, 0), by = {}; live.forEach(function(r){ if(r.item.trim()) by[r.item.trim()] = (by[r.item.trim()] || 0) + r.qty; });
+  var tgt = _bsN(B.tgt), df = tgt ? tot - tgt : 0;
+  var el = document.getElementById("idTot"); if(!el) return;
+  el.innerHTML = '<div style="border:2px solid ' + (!tgt ? "#0e7490" : df === 0 ? "#16a34a" : "#dc2626") + ';background:' + (!tgt ? "#ecfeff" : df === 0 ? "#f0fdf4" : "#fef2f2") + ';border-radius:10px;padding:8px 12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">' +
+    '<span style="font-size:15px">합계 <b style="font-size:22px">' + _bsW(tot) + '</b>개 <span class="mut" style="font-size:12px">(' + live.length + '줄)</span></span>' +
+    '<label style="font-size:13px">한 차 목표 <input type="number" value="' + (tgt || "") + '" oninput="BS.id.tgt=BS.idTgt=_bsN(this.value);_bsIdCalc()" style="width:80px;padding:5px;border:1px solid #cbd5e1;border-radius:6px;text-align:right"> 개</label>' +
+    (tgt ? '<b style="font-size:16px;color:' + (df === 0 ? "#166534" : "#dc2626") + '">' + (df === 0 ? '✅ 딱 맞아요' : df < 0 ? _bsW(-df) + '개 더 넣어야 해요' : _bsW(df) + '개 넘어요') + '</b>' : '') +
+    '<div style="width:100%;font-size:12px;color:#475569">' + Object.keys(by).sort(function(a, b){ return _bsMi(a) - _bsMi(b); }).map(function(k){ return esc(_bsBase(k)) + ' <b>' + _bsW(by[k]) + '</b>'; }).join(" · ") + '</div></div>';
+}
+function bsIdSave(){
+  var B = BS.id; if(!B) return; var d = document.getElementById("id_dt"); if(d) B.dt = d.value;
+  if(!B.dt) return toast("들어오는 날을 넣어 주세요", true);
+  var bad = B.rows.filter(function(r){ return !r.del && (!r.item.trim() || !r.qty); }); if(bad.length) return toast("품목·수량이 빈 줄이 " + bad.length + "개 있어요 (안 쓸 줄은 ✕)", true);
+  if(B.rows.some(function(r){ return !r.del && /[.#$\[\]\/]/.test(r.item); })) return toast("품목 이름에 . # $ [ ] / 는 못 써요", true);
+  var dels = B.rows.filter(function(r){ return r.del && r.id; }); if(dels.length && !confirm(dels.length + "줄을 지워요. 저장할까요?")) return;
+  var S = BS.ALL[BS.cur], up = {}, newIt = [], saved = [];
+  B.rows.forEach(function(r){
+    if(r.del){ if(r.id) up["inb/" + r.id] = null; return; }
+    var key = r.id || _bsRef("inb").push().key, it = r.item.trim(), v = Object.assign({}, r.id ? S.inb[r.id] : {}, { dt: B.dt, item: it, qty: r.qty, from: r.from.trim() || _bsOneFrom(it), note: r.note.trim() });
+    up["inb/" + key] = v; saved.push([key, v]);
+    if(!(S.items || {})[it] && !up["items/" + it]){ up["items/" + it] = { nm: "", kg: 8.8, order: 0, real: "" }; newIt.push(it); }
+  });
+  _bsRef().update(up).then(function(){ S.inb = S.inb || {}; dels.forEach(function(r){ delete S.inb[r.id]; }); saved.forEach(function(p){ S.inb[p[0]] = p[1]; }); newIt.forEach(function(k){ S.items = S.items || {}; S.items[k] = up["items/" + k]; });
+    BS.id = null; closePopup(); toast(_bsMS(B.dt) + " 입고 " + saved.length + "줄 저장" + (dels.length ? " · " + dels.length + "줄 지움" : "") + (newIt.length ? " (새 품목 " + newIt.join(", ") + ")" : "")); draw(); })
+    .catch(function(e){ toast("저장 실패: " + e.message, true); });
+}
 function bsInDel(id){ if(!confirm("이 입고 기록을 지울까요?")) return; _bsRef("inb/" + id).remove().then(function(){ delete BS.ALL[BS.cur].inb[id]; closePopup(); toast("지웠어요"); draw(); }); }
 function bsItemEdit(k){
   var it = k ? ((_bsS().items || {})[k] || {}) : { nm: "", kg: 8.8, order: "", real: "" };
