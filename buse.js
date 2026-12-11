@@ -385,6 +385,13 @@ function _bsGate(){
 }
 
 // ════════ 📅 건조 작업 일정 ════════
+// 작업 목록 한 줄에: 누구와 언제 겹쳐 몇 두름 넘치나
+function _bsLapTxt(r, ovf){
+  var L = []; ovf.zones.forEach(function(z){ z.ranges.forEach(function(g){ if(!g.ids[r.id]) return;
+    var oth = Object.keys(g.ids).filter(function(k){ return k !== r.id; }).map(function(k){ var o = g.ids[k]; return esc(_bsBase(o.item)) + ' ' + _bsMS(o.dry) + '~' + _bsMS(o.walk); });
+    L.push('<div style="font-size:11px;color:#991b1b;line-height:1.35;white-space:normal;max-width:220px;margin:2px auto 0"><b>' + _bsMS(g.st) + (g.en !== g.st ? '~' + _bsMS(g.en) : '') + ' ' + (_bsDiff(g.en, g.st) + 1) + '일</b> · +' + _bsW(g.max - z.cap) + '두름<br>' + (oth.length ? '겹침: ' + oth.join(", ") : '') + '</div>'); }); });
+  return L.join("");
+}
 function dBsWork(){
   var g = _bsGate(); if(g) return g;
   var t = _bsToday(), rows = _bsWork(), can = _bsCan(), sh = _bsShort(), ovf = _bsOverflow(rows);
@@ -417,7 +424,7 @@ function dBsWork(){
     h += '<td ' + C + '>' + _bsW(r.doo) + '</td><td ' + C + '>' + (r.days ? r.days + "일" : "-") + (r.walkA && r.days !== _bsN(r.dur) ? '<div style="font-size:10.5px;color:#7c3aed">예정 ' + r.dur + '일</div>' : '') + '</td>';
     h += '<td ' + C + '><b>' + (r.hold ? '<span style="color:#7c3aed">보류</span>' : _bsDH(r.walk)) + '</b>' + (r.walkA ? '<div style="font-size:10.5px;color:#16a34a">실제</div>' : '') + '</td>';
     h += '<td ' + C + '>' + (dd == null ? "" : dd === 0 ? '<b style="color:#dc2626">오늘</b>' : dd > 0 ? '<b style="color:' + (dd <= 3 ? "#d97706" : "#0e7490") + '">D-' + dd + '</b>' : '<span style="font-size:11px">지남</span>') + '</td>';
-    h += '<td ' + C + '>' + _bsLocTxt(r, true) + (ovf.ids[r.id] ? '<div style="font-size:11px;color:#fff;background:#dc2626;border-radius:8px;padding:0 6px;margin-top:2px;white-space:nowrap">⚠ 자리 넘침 ' + esc(ovf.ids[r.id].join("·")) + '</div>' : ovf.slids[r.id] ? '<div style="font-size:11px;color:#fff;background:#f59e0b;border-radius:8px;padding:0 6px;margin-top:2px;white-space:nowrap">≈ 살짝 넘침 · 널 수 있겠음</div>' : ovf.sids[r.id] ? '<div style="font-size:11px;color:#fff;background:#16a34a;border-radius:8px;padding:0 6px;margin-top:2px;white-space:nowrap;font-weight:800">↔ 겹침 · 양 OK</div>' : '') + '</td><td ' + C + '><span style="background:' + st[1] + ';color:#fff;border-radius:9px;padding:1px 8px;font-size:11.5px;font-weight:700">' + st[0] + '</span></td>';
+    h += '<td ' + C + '>' + _bsLocTxt(r, true) + (ovf.ids[r.id] ? '<div style="font-size:11px;color:#fff;background:#dc2626;border-radius:8px;padding:0 6px;margin-top:2px;white-space:nowrap">⚠ 자리 넘침 ' + esc(ovf.ids[r.id].join("·")) + '</div>' + _bsLapTxt(r, ovf) : ovf.slids[r.id] ? '<div style="font-size:11px;color:#fff;background:#f59e0b;border-radius:8px;padding:0 6px;margin-top:2px;white-space:nowrap">≈ 살짝 넘침 · 널 수 있겠음</div>' : ovf.sids[r.id] ? '<div style="font-size:11px;color:#fff;background:#16a34a;border-radius:8px;padding:0 6px;margin-top:2px;white-space:nowrap;font-weight:800">↔ 겹침 · 양 OK</div>' : '') + '</td><td ' + C + '><span style="background:' + st[1] + ';color:#fff;border-radius:9px;padding:1px 8px;font-size:11.5px;font-weight:700">' + st[0] + '</span></td>';
     h += '<td style="padding:6px;border-bottom:1px solid #f1f5f9;font-size:12px;max-width:160px">' + esc(r.note || "") + '</td><td ' + C + '>' + (can ? _bsActs(r, t) : "") + '</td></tr>';
   });
   _bsAlertPop();
@@ -910,15 +917,20 @@ function _bsFreeHint(dt){
 }
 // 🔁 구역별 마디 — 한 구역에 몇 번 돌려 너나 (①②③…) · 마지막 마디 뒤는 계속 빔 = 오래 너는 것 자리
 function _bsRounds(dt){
-  var live = _bsWork().filter(function(r){ return r.dry && r.walk && !r.hold; }), h = '';
+  var all = _bsWork(), live = all.filter(function(r){ return r.dry && r.walk && !r.hold; }), ovf = _bsOverflow(all), h = '', bad = 0;
   _bsZones().forEach(function(z){ var zk = _bsZK(z.nm), L = live.filter(function(r){ return r.parts.some(function(p){ return _bsZK(p.loc) === zk; }); }).sort(function(a, b){ return a.dry.localeCompare(b.dry); });
     // 같은 날 같이 넌 것은 한 마디로
     var R = []; L.forEach(function(r){ var g = R[R.length - 1]; if(g && g.dry === r.dry) { g.rs.push(r); if(r.walk > g.walk) g.walk = r.walk; } else R.push({ dry: r.dry, walk: r.walk, rs: [r] }); });
-    var n = R.length, cells = R.map(function(g, i){ var lg = g.rs.some(function(r){ return r.days >= 25; }), now = g.dry <= dt && dt < g.walk, gap = i ? _bsDiff(g.dry, R[i - 1].walk) : 0;
-      return (gap > 1 ? '<span style="color:#94a3b8;font-size:11px">' + gap + '일 빔 → </span>' : '') + '<span style="display:inline-block;border-radius:6px;padding:2px 6px;margin:2px 0;border:' + (now ? "2px solid #0f172a" : "1px solid #cbd5e1") + ';background:' + (lg ? "#fef3c7" : "#fff") + '"><b>' + "①②③④⑤⑥⑦⑧⑨⑩".charAt(i) + '</b> ' + g.rs.map(function(r){ return esc(_bsBase(r.item)); }).join("·") + ' <span style="font-size:11px;color:#475569">' + _bsMS(g.dry) + '~' + _bsMS(g.walk) + ' · ' + _bsDiff(g.walk, g.dry) + '일' + (lg ? ' 🐢' : '') + '</span></span>'; }).join(' → ');
-    h += '<tr><td style="padding:5px 7px;border-bottom:1px solid #f1f5f9;font-weight:700;white-space:nowrap">' + esc(z.nm) + '<br><span style="font-size:11px;color:#0e7490">' + (n ? n + '마디' : '안 씀') + '</span></td><td style="padding:5px 7px;border-bottom:1px solid #f1f5f9;font-size:12.5px">' + (n ? cells + ' → <b style="color:#166534">' + _bsMS(R[n - 1].walk) + '부터 계속 빔</b>' : '<b style="color:#166534">계속 빔</b> — 오래 너는 것 놓기 좋아요') + '</td></tr>';
+    var zBad = false, n = R.length, cells = R.map(function(g, i){ var lg = g.rs.some(function(r){ return r.days >= 25; }), now = g.dry <= dt && dt < g.walk, gap = i ? _bsDiff(g.dry, R[i - 1].walk) : 0;
+      var ov = g.rs.some(function(r){ return (ovf.ids[r.id] || []).some(function(x){ return _bsZK(x) === zk; }); }), sl = !ov && g.rs.some(function(r){ return (ovf.slids[r.id] || []).some(function(x){ return _bsZK(x) === zk; }); });
+      // 앞 마디 걷기 전에 널면 겹침 — 최대 두름 넘으면 빨강
+      var lap = gap < 0 ? '<span style="background:' + (ov ? "#dc2626" : sl ? "#f59e0b" : "#16a34a") + ';color:#fff;border-radius:6px;font-size:11px;font-weight:800;padding:1px 6px">' + (ov ? '⚠ ' : sl ? '≈ ' : '↔ ') + (-gap) + '일 겹침 (' + _bsMS(g.dry) + '~' + _bsMS(_bsAdd(R[i - 1].walk, -1)) + ')' + (ov ? ' · 자리 넘침' : sl ? ' · 살짝 넘침' : ' · 자리 됨') + '</span> → ' : '';
+      if(ov) zBad = true;
+      return lap + (gap > 1 ? '<span style="color:#94a3b8;font-size:11px">' + gap + '일 빔 → </span>' : '') + '<span style="display:inline-block;border-radius:6px;padding:2px 6px;margin:2px 0;border:' + (ov ? "2px solid #dc2626" : now ? "2px solid #0f172a" : "1px solid #cbd5e1") + ';background:' + (ov ? "#fee2e2" : lg ? "#fef3c7" : "#fff") + '"><b>' + "①②③④⑤⑥⑦⑧⑨⑩".charAt(i) + '</b> ' + g.rs.map(function(r){ return esc(_bsBase(r.item)); }).join("·") + ' <span style="font-size:11px;color:#475569">' + _bsMS(g.dry) + '~' + _bsMS(g.walk) + ' · ' + _bsDiff(g.walk, g.dry) + '일' + (lg ? ' 🐢' : '') + '</span></span>'; }).join(' → ');
+    if(zBad) bad++;
+    h += '<tr' + (zBad ? ' style="background:#fef2f2;box-shadow:inset 4px 0 0 #dc2626"' : '') + '><td style="padding:5px 7px;border-bottom:1px solid #f1f5f9;font-weight:700;white-space:nowrap">' + esc(z.nm) + (zBad ? ' <span style="color:#dc2626">⚠</span>' : '') + '<br><span style="font-size:11px;color:#0e7490">' + (n ? n + '마디' : '안 씀') + '</span></td><td style="padding:5px 7px;border-bottom:1px solid #f1f5f9;font-size:12.5px">' + (n ? cells + ' → <b style="color:#166534">' + _bsMS(R[n - 1].walk) + '부터 계속 빔</b>' : '<b style="color:#166534">계속 빔</b> — 오래 너는 것 놓기 좋아요') + '</td></tr>';
   });
-  return '<div class="card" style="padding:0;overflow:hidden;margin-bottom:10px"><div style="padding:8px 10px;background:#ecfeff"><b style="font-size:15px">🔁 구역별 마디 — 한 자리에 몇 번 돌려 너나</b><div class="mut" style="font-size:12px;margin-top:2px">①②③ = 그 자리에 널고 걷는 순서 · 🐢 노란 칸 = 오래 너는 것(25일 넘게) · 굵은 테두리 = 고른 날 걸려 있는 마디<br>오래 너는 걸 <b>중간 마디</b>에 넣으면 그 뒤 마디가 다 밀려요. <b>마지막 마디(뒤가 계속 빔)</b>에 넣거나, 짧은 마디 2~3개 자리를 통째로 비워 그 자리에 넣으세요.</div></div><table style="width:100%;border-collapse:collapse">' + h + '</table></div>';
+  return '<div class="card" style="padding:0;overflow:hidden;margin-bottom:10px"><div style="padding:8px 10px;background:#ecfeff"><b style="font-size:15px">🔁 구역별 마디 — 한 자리에 몇 번 돌려 너나</b>' + (bad ? ' <span style="background:#dc2626;color:#fff;border-radius:8px;padding:1px 8px;font-weight:800;font-size:12.5px">⚠ 겹쳐서 넘치는 곳 ' + bad + '곳</span>' : '') + '<div class="mut" style="font-size:12px;margin-top:2px">①②③ = 그 자리에 널고 걷는 순서 · 🐢 노란 칸 = 오래 너는 것(25일 넘게) · 굵은 테두리 = 고른 날 걸려 있는 마디<br>오래 너는 걸 <b>중간 마디</b>에 넣으면 그 뒤 마디가 다 밀려요. <b>마지막 마디(뒤가 계속 빔)</b>에 넣거나, 짧은 마디 2~3개 자리를 통째로 비워 그 자리에 넣으세요.</div></div><table style="width:100%;border-collapse:collapse">' + h + '</table></div>';
 }
 function dBsZone(){
   var g = _bsGate(); if(g) return g;
