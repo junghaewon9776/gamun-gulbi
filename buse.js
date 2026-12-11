@@ -873,6 +873,39 @@ function _bsZDay(dt){
     (take.length ? '<div style="flex:1;min-width:220px;border-left:4px solid #dc2626;background:#fef2f2;border-radius:6px;padding:6px 8px"><b style="color:#991b1b">🧺 이 날 걷을 것</b><br>' + take.map(ln).join("<br>") + '</div>' : '') + '</div>';
   return h;
 }
+// 💡 빈 자리 알려주기 — 고른 날 구역마다 여유가 언제까지 있나 · 그 동안 끝나는 (나중 계획된) 작업을 앞당길 수 있나
+// 뒤에 걸 계획이 없는 구역 = 오래 너는 것을 일찍 널기 좋은 자리 (오래 너는 것 먼저 보여줌)
+function _bsFreeHint(dt){
+  var rows = _bsWork(), live = rows.filter(function(r){ return r.dry && r.walk && !r.hold; }), S = _bsS(), out = [];
+  // 원료: 그 날까지 들어온 것 − 판매 − (이 작업 말고) 그 날까지 해동하는 작업
+  var raw = function(r){ var n = 0; Object.keys(S.inb || {}).forEach(function(i){ var x = S.inb[i]; if(x.item === r.item && x.dt && x.dt <= dt) n += _bsN(x.qty); });
+    Object.keys(S.sale || {}).forEach(function(i){ var x = S.sale[i]; if(x.item === r.item && x.dt && x.dt <= dt) n -= _bsN(x.qty); });
+    rows.forEach(function(w){ if(w.id !== r.id && w.item === r.item && w.thaw && w.thaw <= dt) n -= _bsN(w.qty); }); return n; };
+  var later = live.filter(function(r){ return r.dry > dt; }).sort(function(a, b){ return b.days - a.days || a.dry.localeCompare(b.dry); });
+  _bsZones().forEach(function(z){
+    var zk = _bsZK(z.nm), cap = _bsN(z.cap); if(!cap) return;
+    var free = cap - _bsOcc(z.nm, dt, null, rows).doo; if(free < cap * 0.1) return;
+    var nx = live.filter(function(r){ return r.dry > dt && r.parts.some(function(p){ return _bsZK(p.loc) === zk; }); }).sort(function(a, b){ return a.dry.localeCompare(b.dry); })[0];
+    var gap = nx ? _bsDiff(nx.dry, dt) : null;
+    var fit = later.filter(function(r){ return r.doo <= free * (1 + BS_SLIGHT) && (gap === null || r.days <= gap); }).slice(0, 3);
+    out.push({ z: z.nm, free: free, cap: cap, nx: nx, gap: gap, fit: fit });
+  });
+  if(!out.length) return "";
+  var ln = function(r, zs){ var n = raw(r), ok = n >= r.qty;
+    return '<div style="padding:2px 0 2px 10px">👉 <b>' + esc(_bsLbl(r.item)) + '</b> ' + _bsW(r.qty) + '개 · ' + _bsW(r.doo) + '두름 · <b>' + r.days + '일</b> 너는 것 <span class="mut">(지금 계획 ' + _bsMS(r.dry) + ' ' + esc(r.loc || "") + ')</span> <span style="color:' + (ok ? "#166534" : "#dc2626") + ';font-weight:700">' + (ok ? '✓ 원료 있음' : '✗ 원료 ' + _bsW(Math.max(0, n)) + '개뿐') + '</span>' + (zs ? '<br><span style="font-size:11.5px;color:#475569">　들어갈 곳: ' + zs.map(esc).join(", ") + '</span>' : '') + '</div>'; };
+  var open = out.filter(function(o){ return o.gap === null; }), brief = out.filter(function(o){ return o.gap !== null; }).sort(function(a, b){ return b.gap - a.gap; });
+  var h = '<details open style="margin-bottom:8px;border:2px solid #16a34a;border-radius:10px;background:#f0fdf4;padding:6px 10px"><summary style="cursor:pointer;font-weight:900;color:#166534">💡 이 날 빈 자리 — 앞당겨 널 수 있는 것 <span class="mut" style="font-weight:400;font-size:11.5px">(오래 너는 것 먼저 · 날짜는 🪝 작업에서 직접 고치세요)</span></summary><div style="font-size:12.5px;margin-top:4px">';
+  if(open.length){
+    h += '<div style="padding:4px 0"><b style="color:#166534">🟢 뒤에 걸 계획 없는 곳 (계속 빔) → 오래 너는 것 일찍 널기 좋아요</b><br>' + open.map(function(o){ return esc(o.z) + ' <b>' + _bsW(o.free) + '</b>'; }).join(" · ") + ' 두름 여유';
+    var c = later.map(function(r){ return { r: r, zs: open.filter(function(o){ return r.doo <= o.free * (1 + BS_SLIGHT); }).map(function(o){ return o.z; }) }; }).filter(function(x){ return x.zs.length; }).slice(0, 4);
+    h += c.length ? c.map(function(x){ return ln(x.r, x.zs); }).join("") : '<div class="mut" style="padding-left:10px">앞당길 작업 없음</div>';
+    h += '</div>';
+  }
+  var bf = brief.filter(function(o){ return o.fit.length; }), bn = brief.filter(function(o){ return !o.fit.length; });
+  bf.forEach(function(o){ h += '<div style="border-top:1px dashed #bbf7d0;padding:4px 0"><b>' + esc(o.z) + '</b> 여유 <b style="color:#166534">' + _bsW(o.free) + '두름</b> · <b>' + o.gap + '일</b> 빔 (' + _bsMS(o.nx.dry) + ' ' + esc(_bsBase(o.nx.item)) + ' 널 때까지) — 그 안에 끝나는 것' + o.fit.map(function(r){ return ln(r); }).join("") + '</div>'; });
+  if(bn.length) h += '<div style="border-top:1px dashed #bbf7d0;padding:4px 0" class="mut">잠깐 비지만 그 안에 끝나는 작업 없음: ' + bn.map(function(o){ return esc(o.z) + ' ' + o.gap + '일 (' + _bsMS(o.nx.dry) + '까지)'; }).join(" · ") + '</div>';
+  return h + '</div></details>';
+}
 function dBsZone(){
   var g = _bsGate(); if(g) return g;
   var dt = BS.zdt || _bsToday(), can = _bsCan(), zones = _bsZones(), tot = 0, used = 0;
@@ -887,7 +920,7 @@ function dBsZone(){
   h += _bsFlow(dt) + _bsGantt(dt, ovf);
   // 배치도
   h += '<div class="card" id="bsZMap" style="margin-bottom:10px"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:8px;align-items:center"><b>건조장 배치도</b><span style="font-size:13px">전체 <b>' + _bsW(used) + '</b> / ' + _bsW(tot) + '두름 (' + (tot ? Math.round(used / tot * 100) : 0) + '%)</span></div>';
-  h += _bsZDay(dt);
+  h += _bsZDay(dt) + _bsFreeHint(dt);
   h += '<div style="overflow-x:auto"><div style="display:grid;grid-template-columns:repeat(9,minmax(78px,1fr));grid-auto-rows:minmax(52px,auto);gap:4px;min-width:720px">';
   BS_MAP.forEach(function(m){
     var st = 'grid-row:' + m[2] + '/span ' + m[4] + ';grid-column:' + m[3] + '/span ' + m[5] + ';border-radius:6px;padding:4px;font-size:12px;text-align:center;display:flex;flex-direction:column;justify-content:center;';
