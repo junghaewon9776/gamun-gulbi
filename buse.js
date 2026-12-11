@@ -841,7 +841,7 @@ function _bsFlow(dt){
   [0, 0.25, 0.5, 0.75, 1].forEach(function(f){ var v = Math.round(mx * f), y = 8 + CH - CH * f; h += '<line x1="' + X + '" x2="' + (X + N * W) + '" y1="' + y + '" y2="' + y + '" stroke="#e2e8f0"/><text x="' + (X - 4) + '" y="' + (y + 3) + '" font-size="10" text-anchor="end" fill="#64748b">' + _bsW(v) + '</text>'; });
   var yc = 8 + CH - CH * tot / mx; h += '<line x1="' + X + '" x2="' + (X + N * W) + '" y1="' + yc + '" y2="' + yc + '" stroke="#dc2626" stroke-width="1.5" stroke-dasharray="5 3"/>';
   days.forEach(function(o, i){ var x = X + i * W + 3, y = 8 + CH, wk = new Date(o.d + "T00:00:00").getDay();
-    h += '<g style="cursor:pointer" onclick="BS.zdt=\'' + o.d + '\';draw()"><title>' + o.d + ' · ' + _bsW(o.sum) + '두름' + Object.keys(o.by).map(function(it){ return '\n' + _bsLbl(it) + ' ' + _bsW(o.by[it]); }).join("") + '</title><rect x="' + (x - 3) + '" y="0" width="' + W + '" height="' + (CH + 44) + '" fill="' + (o.d === dt ? "#0e749022" : "transparent") + '"/>';
+    h += '<g style="cursor:pointer" onclick="bsZGo(\'' + o.d + '\')"><title>' + o.d + ' · ' + _bsW(o.sum) + '두름' + Object.keys(o.by).map(function(it){ return '\n' + _bsLbl(it) + ' ' + _bsW(o.by[it]); }).join("") + '</title><rect x="' + (x - 3) + '" y="0" width="' + W + '" height="' + (CH + 44) + '" fill="' + (o.d === dt ? "#0e749022" : "transparent") + '"/>';
     Object.keys(o.by).forEach(function(it){ var hh = CH * o.by[it] / mx; y -= hh; h += '<rect x="' + x + '" y="' + y + '" width="' + (W - 6) + '" height="' + hh + '" fill="' + _bsIcol(it) + '"/>'; });
     h += '<text x="' + (x + (W - 6) / 2) + '" y="' + (CH + 22) + '" font-size="10" text-anchor="middle" fill="' + (o.d === t ? "#dc2626" : wk === 0 ? "#dc2626" : wk === 6 ? "#2563eb" : "#475569") + '" font-weight="' + (o.d === dt || o.d === t ? 800 : 400) + '">' + (+o.d.slice(8)) + '</text>' + (+o.d.slice(8) === 1 || i === 0 ? '<text x="' + (x + (W - 6) / 2) + '" y="' + (CH + 36) + '" font-size="10" text-anchor="middle" fill="#0f172a" font-weight="800">' + (+o.d.slice(5, 7)) + '월</text>' : '') + '</g>'; });
   h += '</svg></div>';
@@ -849,12 +849,36 @@ function _bsFlow(dt){
   h += '<div style="display:flex;gap:10px;flex-wrap:wrap;font-size:12px;margin-top:4px">' + Object.keys(its).map(function(it){ return '<span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:' + _bsIcol(it) + ';margin-right:3px;vertical-align:-1px"></span>' + esc(_bsLbl(it)) + '</span>'; }).join("") + '</div></div>';
   return h;
 }
+// 배치도 바로 위 날짜 줄 — 그 날 가서 볼 수 있게: 날짜 크게 · ◀ ▶ · 그 날 널 것 / 걷을 것
+function bsZGo(d){ BS.zdt = d === _bsToday() ? "" : d; draw(); setTimeout(function(){ var m = document.getElementById("bsZMap"); if(m) m.scrollIntoView({ block: "start" }); }, 30); }
+function _bsZDay(dt){
+  var t = _bsToday(), wk = new Date(dt + "T00:00:00").getDay(), df = _bsDiff(dt, t);
+  var tag = df === 0 ? "오늘" : df === 1 ? "내일" : df === -1 ? "어제" : df > 0 ? df + "일 뒤" : (-df) + "일 전";
+  var h = '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;background:#ecfeff;border:2px solid #0e7490;border-radius:10px;padding:8px 10px;margin-bottom:8px">';
+  h += _bsB("#475569", "◀ 하루 전", "bsZGo(_bsAdd('" + dt + "',-1))");
+  h += '<span style="font-size:18px;font-weight:900;color:' + (wk === 0 ? "#dc2626" : wk === 6 ? "#2563eb" : "#0f172a") + '">📅 ' + (+dt.slice(0, 4)) + '년 ' + (+dt.slice(5, 7)) + '월 ' + (+dt.slice(8, 10)) + '일 (' + _bsWd(dt) + ')</span>';
+  h += '<span style="background:' + (df === 0 ? "#dc2626" : "#0e7490") + ';color:#fff;border-radius:6px;font-size:12px;font-weight:800;padding:1px 7px">' + tag + '</span>';
+  h += _bsB("#475569", "하루 뒤 ▶", "bsZGo(_bsAdd('" + dt + "',1))");
+  h += '<input type="date" value="' + dt + '" onchange="if(this.value)bsZGo(this.value)" style="width:auto;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px">';
+  if(df !== 0) h += _bsB("#dc2626", "오늘로", "bsZGo('" + t + "')");
+  var rows = _bsWork().filter(function(r){ return r.dry && r.walk; });
+  // 이 날 걸린 게 없으면 — 다음에 걸리는 날로 바로 가기
+  if(!rows.some(function(r){ return r.dry <= dt && dt < r.walk; })){ var nx = rows.filter(function(r){ return r.dry > dt; }).sort(function(x, y){ return x.dry.localeCompare(y.dry); })[0];
+    if(nx) h += _bsB("#16a34a", "▶▶ 다음 너는 날 " + _bsMS(nx.dry) + " 로", "bsZGo('" + nx.dry + "')"); }
+  h += '</div>';
+  var put = rows.filter(function(r){ return r.dry === dt; }), take = rows.filter(function(r){ return r.walk === dt; });
+  var ln = function(r){ return '<b>' + esc(_bsLbl(r.item)) + '</b> ' + _bsW(r.doo) + '두름' + (r.parts.length ? ' <span class="mut">(' + r.parts.map(function(p){ return esc(p.loc); }).join(", ") + ')</span>' : ''); };
+  if(put.length || take.length) h += '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;font-size:13px">' +
+    (put.length ? '<div style="flex:1;min-width:220px;border-left:4px solid #16a34a;background:#f0fdf4;border-radius:6px;padding:6px 8px"><b style="color:#166534">🪝 이 날 널 것</b><br>' + put.map(ln).join("<br>") + '</div>' : '') +
+    (take.length ? '<div style="flex:1;min-width:220px;border-left:4px solid #dc2626;background:#fef2f2;border-radius:6px;padding:6px 8px"><b style="color:#991b1b">🧺 이 날 걷을 것</b><br>' + take.map(ln).join("<br>") + '</div>' : '') + '</div>';
+  return h;
+}
 function dBsZone(){
   var g = _bsGate(); if(g) return g;
   var dt = BS.zdt || _bsToday(), can = _bsCan(), zones = _bsZones(), tot = 0, used = 0;
   var ovf = _bsOverflow(); _bsAlertPop();
   var h = _bsHead("🗺 건조장 자리", "그 날 어느 구역에 몇 두름 걸려 있는지") + (ovf.zones.length ? '<div class="card" style="margin-bottom:10px;padding:10px">' + _bsOverHtml(ovf) + '</div>' : '<div class="card" style="margin-bottom:10px;padding:10px 14px;background:#f0fdf4;border:2px solid #16a34a;font-weight:800;color:#166534">✅ 이 시즌 건조장 자리 넘치는 곳 없어요</div>') + (ovf.shared.length ? '<div class="card" style="margin-bottom:10px;padding:10px">' + _bsSharedHtml(ovf) + '</div>' : '');
-  h += '<div class="card" style="margin-bottom:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>날짜</b><input type="date" value="' + dt + '" onchange="BS.zdt=this.value;draw()" style="width:auto;padding:7px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px">';
+  h += '<div class="card" style="margin-bottom:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>날짜</b><input type="date" value="' + dt + '" onchange="if(this.value)bsZGo(this.value)" style="width:auto;padding:7px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px">';
   h += _bsB("#475569", "◀ 하루 전", "BS.zdt=_bsAdd('" + dt + "',-1);draw()") + _bsB("#0e7490", "오늘", "BS.zdt='';draw()") + _bsB("#475569", "하루 뒤 ▶", "BS.zdt=_bsAdd('" + dt + "',1);draw()");
   if(can) h += '<span style="margin-left:auto">' + _bsB("#7c3aed", "⚙️ 구역·최대 두름 고치기", "bsZoneEdit()") + '</span>';
   h += '</div>';
@@ -862,7 +886,8 @@ function dBsZone(){
   var col = function(p){ return p > 1 + BS_SLIGHT ? "#dc2626" : p > 1 ? "#f59e0b" : p > 0 ? "#16a34a" : "#e2e8f0"; };
   h += _bsFlow(dt) + _bsGantt(dt, ovf);
   // 배치도
-  h += '<div class="card" style="margin-bottom:10px"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:8px"><b>건조장 배치도</b><span style="font-size:13px">전체 <b>' + _bsW(used) + '</b> / ' + _bsW(tot) + '두름 (' + (tot ? Math.round(used / tot * 100) : 0) + '%)</span></div>';
+  h += '<div class="card" id="bsZMap" style="margin-bottom:10px"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:8px;align-items:center"><b>건조장 배치도</b><span style="font-size:13px">전체 <b>' + _bsW(used) + '</b> / ' + _bsW(tot) + '두름 (' + (tot ? Math.round(used / tot * 100) : 0) + '%)</span></div>';
+  h += _bsZDay(dt);
   h += '<div style="overflow-x:auto"><div style="display:grid;grid-template-columns:repeat(9,minmax(78px,1fr));grid-auto-rows:minmax(52px,auto);gap:4px;min-width:720px">';
   BS_MAP.forEach(function(m){
     var st = 'grid-row:' + m[2] + '/span ' + m[4] + ';grid-column:' + m[3] + '/span ' + m[5] + ';border-radius:6px;padding:4px;font-size:12px;text-align:center;display:flex;flex-direction:column;justify-content:center;';
@@ -982,7 +1007,7 @@ function _bsGantt(sel, ovf){
   // 날짜 머리
   h += '<div style="display:flex;position:sticky;top:0;background:#fff;z-index:3;border-bottom:1px solid #cbd5e1"><div style="width:' + LW + 'px;flex:none;position:sticky;left:0;background:#fff;z-index:4;font-size:11px;padding:3px 6px;font-weight:700">구역 / 날짜</div>';
   for(var i = 0; i < N; i++){ var d = _bsAdd(st, i), dd = +d.slice(8), wk = new Date(d + "T00:00:00").getDay();
-    h += '<div style="width:' + W + 'px;flex:none;text-align:center;font-size:10px;line-height:1.25;padding:2px 0;' + (d === t ? "background:#dc2626;color:#fff;font-weight:800;" : d === sel ? "background:#0e7490;color:#fff;" : wk === 0 ? "color:#dc2626;font-weight:700;" : wk === 6 ? "color:#2563eb;font-weight:700;" : "") + '">' + (dd === 1 || i === 0 ? '<b>' + (+d.slice(5, 7)) + '월</b><br>' : '<br>') + dd + '<br>' + _bsWd(d) + '</div>'; }
+    h += '<div onclick="bsZGo(\'' + d + '\')" title="' + _bsMD(d) + ' 배치도 보기" style="cursor:pointer;width:' + W + 'px;flex:none;text-align:center;font-size:10px;line-height:1.25;padding:2px 0;' + (d === t ? "background:#dc2626;color:#fff;font-weight:800;" : d === sel ? "background:#0e7490;color:#fff;" : wk === 0 ? "color:#dc2626;font-weight:700;" : wk === 6 ? "color:#2563eb;font-weight:700;" : "") + '">' + (dd === 1 || i === 0 ? '<b>' + (+d.slice(5, 7)) + '월</b><br>' : '<br>') + dd + '<br>' + _bsWd(d) + '</div>'; }
   h += '</div>';
   zones.forEach(function(z){
     var zk = _bsZK(z.nm), cap = _bsN(z.cap), mine = [];
