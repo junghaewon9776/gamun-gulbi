@@ -120,7 +120,7 @@ function _bsOrd(){ var S = _bsS(), m = {}; Object.keys(S.items || {}).forEach(fu
 function _bsLedger(){
   var S = _bsS(), ordM = _bsOrd(), ev = [], supO = {};
   _bsSup().forEach(function(r){ supO[r.from + "\u0001" + r.k] = r.order; });
-  Object.keys(S.inb || {}).forEach(function(id){ var x = S.inb[id]; ev.push({ id: id, t: "in", dt: x.dt || "", item: x.item, qty: _bsN(x.qty), note: (x.from ? x.from + (x.note ? " · " : "") : "") + (x.note || ""), from: x.from || "" }); });
+  Object.keys(S.inb || {}).forEach(function(id){ var x = S.inb[id]; ev.push({ id: id, t: "in", slip: _bsSlip(id, x), dt: x.dt || "", item: x.item, qty: _bsN(x.qty), note: (x.from ? x.from + (x.note ? " · " : "") : "") + (x.note || ""), from: x.from || "" }); });
   Object.keys(S.sale || {}).forEach(function(id){ var x = S.sale[id]; ev.push({ id: id, t: "sale", dt: x.dt || "", item: x.item, qty: _bsN(x.qty), note: (x.to ? x.to + (x.note ? " · " : "") : "") + (x.note || ""), to: x.to || "" }); });
   _bsWork().forEach(function(r){ ev.push({ id: r.id, t: "work", dt: r.thaw || "", item: r.item, qty: _bsN(r.qty), note: (r.seq ? r.seq + "번 · " : "") + _bsW(r.doo) + "두름" + (r.loc ? " · " + r.loc : ""), seq: r.seq, days: r.days, dry: r.dry, walk: r.walk, hold: r.hold }); });
   ev.sort(function(a, b){ return a.dt.localeCompare(b.dt) || (a.t === b.t ? 0 : a.t === "in" ? -1 : 1); });
@@ -695,7 +695,7 @@ function dBsStock(){
     h += '<td ' + C + '>' + (isIn ? '<b style="color:#16a34a">+' + _bsW(e.qty) + '</b>' : '') + '</td><td ' + C + '>' + (isSale ? '<b style="color:#be185d">−' + _bsW(e.qty) + '</b>' : !isIn ? '<b style="color:#2563eb">−' + _bsW(e.qty) + '</b>' : '') + '</td>';
     h += '<td ' + C + '>' + (e.fridge < 0 ? '<span style="background:#dc2626;color:#fff;border-radius:8px;padding:1px 7px;font-weight:800">' + _bsW(-e.fridge) + ' 모자람</span>' : '<b>' + _bsW(e.fridge) + '</b>') + '</td>';
     h += '<td ' + C + '>' + (!isIn ? '' : e.busanS < 0 ? '<span style="background:#ea580c;color:#fff;border-radius:8px;padding:1px 7px;font-weight:800">' + (e.from ? esc(e.from) + ' ' : '') + '발주보다 ' + _bsW(-e.busanS) + ' 더</span>' : _bsW(e.busanS)) + '</td>';
-    h += '<td style="padding:6px;border-bottom:1px solid #f1f5f9;font-size:12px;color:#475569">' + (isIn ? "🚚 입고" : isSale ? "📤 판매 → " : "🧊 해동 ") + esc(e.note) + (e.t === "work" ? ' <span style="display:inline-block;background:' + (e.days >= 25 ? "#fef3c7;border:1px solid #d97706;color:#92400e" : "#ecfeff;border:1px solid #0e7490;color:#0e7490") + ';border-radius:8px;padding:0 6px;font-weight:800;white-space:nowrap">' + (e.hold ? '🧊 널기 보류' : (e.days ? e.days + '일 ' + (e.days >= 25 ? '🐢 ' : '') : '') + (e.dry ? _bsMS(e.dry) + ' 널기' : '') + (e.walk ? ' → ' + _bsMS(e.walk) + ' 걷기' : '')) + '</span>' : '') + (ovW ? '<div style="margin-top:2px"><span style="font-size:11px;color:#fff;background:#dc2626;border-radius:8px;padding:0 6px;font-weight:800">⚠ 건조장 자리 넘침 ' + esc(ovf.ids[e.id].join("·")) + '</span></div><div style="text-align:left">' + _bsLapTxt({ id: e.id }, ovf).replace(/margin:2px auto 0/g, "margin:2px 0 0") + '</div>' : slW ? '<div style="margin-top:2px"><span style="font-size:11px;color:#fff;background:#f59e0b;border-radius:8px;padding:0 6px;font-weight:800">≈ 살짝 넘침 · 널 수 있겠음</span></div>' : '') + '</td><td style="padding:6px;border-bottom:1px solid #f1f5f9;text-align:center">' + (can ? (isIn ? _bsB("#2563eb", "수정", "bsInDay('" + e.dt + "')", "padding:3px 9px") : isSale ? _bsB("#be185d", "수정", "bsSaleEdit('" + e.id + "')", "padding:3px 9px") : _bsB("#0e7490", "작업", "bsWorkEdit('" + e.id + "')", "padding:3px 9px")) : "") + '</td></tr>';
+    h += '<td style="padding:6px;border-bottom:1px solid #f1f5f9;font-size:12px;color:#475569">' + (isIn ? "🚚 입고" : isSale ? "📤 판매 → " : "🧊 해동 ") + esc(e.note) + (e.t === "work" ? ' <span style="display:inline-block;background:' + (e.days >= 25 ? "#fef3c7;border:1px solid #d97706;color:#92400e" : "#ecfeff;border:1px solid #0e7490;color:#0e7490") + ';border-radius:8px;padding:0 6px;font-weight:800;white-space:nowrap">' + (e.hold ? '🧊 널기 보류' : (e.days ? e.days + '일 ' + (e.days >= 25 ? '🐢 ' : '') : '') + (e.dry ? _bsMS(e.dry) + ' 널기' : '') + (e.walk ? ' → ' + _bsMS(e.walk) + ' 걷기' : '')) + '</span>' : '') + (ovW ? '<div style="margin-top:2px"><span style="font-size:11px;color:#fff;background:#dc2626;border-radius:8px;padding:0 6px;font-weight:800">⚠ 건조장 자리 넘침 ' + esc(ovf.ids[e.id].join("·")) + '</span></div><div style="text-align:left">' + _bsLapTxt({ id: e.id }, ovf).replace(/margin:2px auto 0/g, "margin:2px 0 0") + '</div>' : slW ? '<div style="margin-top:2px"><span style="font-size:11px;color:#fff;background:#f59e0b;border-radius:8px;padding:0 6px;font-weight:800">≈ 살짝 넘침 · 널 수 있겠음</span></div>' : '') + '</td><td style="padding:6px;border-bottom:1px solid #f1f5f9;text-align:center">' + (can ? (isIn ? _bsB("#2563eb", "수정", "bsInDay('" + e.dt + "','" + e.slip + "')", "padding:3px 9px") : isSale ? _bsB("#be185d", "수정", "bsSaleEdit('" + e.id + "')", "padding:3px 9px") : _bsB("#0e7490", "작업", "bsWorkEdit('" + e.id + "')", "padding:3px 9px")) : "") + '</td></tr>';
   });
   h += '</tbody></table></div></div>';
   return h;
@@ -732,7 +732,7 @@ function bsInEdit(id){
 }
 function _bsInSim(id){ var g = function(k){ var e = document.getElementById("bi_" + k); return e ? e.value.trim() : ""; }, el = document.getElementById("biStock"); if(el) el.innerHTML = _bsLeftHtml(g("item"), g("from"), g("qty"), id) + _bsSimHtml({ t: "in", id: id, dt: g("dt"), item: g("item"), qty: _bsN(g("qty")) }); }
 function bsInSave(id){
-  var g = function(k){ return document.getElementById("bi_" + k).value.trim(); }, v = { dt: g("dt"), item: g("item"), qty: _bsN(g("qty")), from: g("from"), note: g("note") };
+  var g = function(k){ return document.getElementById("bi_" + k).value.trim(); }, v = Object.assign({}, id ? (_bsS().inb || {})[id] : {}, { dt: g("dt"), item: g("item"), qty: _bsN(g("qty")), from: g("from"), note: g("note") });
   if(!v.dt || !v.item || !v.qty) return toast("날짜·품목·수량을 넣어 주세요", true);
   if(!v.from) v.from = _bsOneFrom(v.item);
   var avm = _bsAvBad(v.item, v.dt); if(avm && !confirm(v.item + " — " + avm + "\n그래도 저장할까요?")) return;
@@ -779,7 +779,7 @@ function bsIbSave(){
   var B = BS.ib; if(!B || !B.rows.length) return; var d = document.getElementById("ib_dt"), f = document.getElementById("ib_from"); if(d) B.dt = d.value; if(f) B.from = f.value.trim();
   if(!B.dt) return toast("날짜를 넣어 주세요", true);
   var S = BS.ALL[BS.cur], up = {}, newIt = [], saved = [];
-  B.rows.forEach(function(x){ var key = _bsRef("inb").push().key, v = { dt: B.dt, item: x.item, qty: x.qty, from: B.from || _bsOneFrom(x.item), note: x.note || "" }; up["inb/" + key] = v; saved.push([key, v]);
+  var slip = ""; B.rows.forEach(function(x){ var key = _bsRef("inb").push().key, v = { dt: B.dt, item: x.item, qty: x.qty, from: B.from || _bsOneFrom(x.item), note: x.note || "", slip: slip || (slip = key) }; up["inb/" + key] = v; saved.push([key, v]);
     if(!(S.items || {})[x.item] && !up["items/" + x.item]){ up["items/" + x.item] = { nm: "", kg: 8.8, order: 0, real: "" }; newIt.push(x.item); } });
   _bsRef().update(up).then(function(){ S.inb = S.inb || {}; saved.forEach(function(p){ S.inb[p[0]] = p[1]; }); newIt.forEach(function(k){ S.items = S.items || {}; S.items[k] = up["items/" + k]; });
     BS.ibDt = B.dt; BS.ibFrom = B.from; BS.ib = null; closePopup(); toast("입고 " + saved.length + "품목 등록했어요" + (newIt.length ? " (새 품목 " + newIt.join(", ") + " — 발주 수량을 넣어 주세요)" : "")); draw(); })
@@ -811,15 +811,19 @@ function bsSaleSave(id){
 }
 function bsSaleDel(id){ var x = _bsS().sale[id]; if(!confirm(x.dt + " " + x.item + " " + _bsW(x.qty) + "개 판매를 지울까요?")) return; _bsRef("sale/" + id).remove().then(function(){ delete BS.ALL[BS.cur].sale[id]; closePopup(); toast("지웠어요"); draw(); }); }
 // 🚚 같은 날짜 입고 한꺼번에 고치기 — 그 날 들어오는 줄을 한 창에: 품목·수량·거래처·비고 고치기 · 줄 추가·빼기 · 합계(한 차 목표와 비교)
-function bsInDay(dt){
-  var S = _bsS(), rows = Object.keys(S.inb || {}).filter(function(i){ return S.inb[i].dt === dt; }).map(function(i){ var x = S.inb[i]; return { id: i, item: x.item || "", qty: _bsN(x.qty), from: x.from || "", note: x.note || "", del: false }; });
+// 전표 = 한 번에 등록한 묶음. 예전 기록은 id 모양으로 짐작 (t1_0 → t1 · 푸시 id 앞 8자 = 같은 순간)
+function _bsSlip(id, x){ x = x || {}; return x.slip || (/^t\d+_/.test(id) ? id.split("_")[0] : id.charAt(0) === "-" ? id.slice(0, 8) : id); }
+function bsInDay(dt, slip){
+  var S = _bsS(), others = 0, seen = {};
+  Object.keys(S.inb || {}).forEach(function(i){ var x = S.inb[i], k = _bsSlip(i, x); if(x.dt === dt && slip && k !== slip && !seen[k]){ seen[k] = 1; others++; } });
+  var rows = Object.keys(S.inb || {}).filter(function(i){ return S.inb[i].dt === dt && (!slip || _bsSlip(i, S.inb[i]) === slip); }).map(function(i){ var x = S.inb[i]; return { id: i, item: x.item || "", qty: _bsN(x.qty), from: x.from || "", note: x.note || "", del: false }; });
   rows.sort(function(a, b){ return a.from.localeCompare(b.from) || _bsMi(a.item) - _bsMi(b.item); });
-  BS.id = { dt0: dt, dt: dt, rows: rows, tgt: BS.idTgt || 2250 }; _bsIdDraw();
+  BS.id = { dt0: dt, dt: dt, slip: slip || "", others: others, rows: rows, tgt: BS.idTgt || 2250 }; _bsIdDraw();
 }
 function _bsIdDraw(){
   var B = BS.id, items = _bsSummary();
   var inS = 'padding:7px;font-size:14px;border:1px solid #93c5fd;border-radius:6px;box-sizing:border-box;width:100%';
-  var h = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px"><h3 style="margin:0">🚚 ' + _bsMS(B.dt0) + ' 입고 한꺼번에 고치기</h3><span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><label style="font-size:13.5px;font-weight:800">들어오는 날 <input id="id_dt" type="date" value="' + esc(B.dt) + '" onchange="BS.id.dt=this.value" style="padding:6px;font-size:14px;border:2px solid #0e7490;border-radius:7px"></label>' + _bsB("#475569", "닫기", "bsIdClose()") + '</span></div>';
+  var h = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px"><h3 style="margin:0">🚚 ' + _bsMS(B.dt0) + ' 입고 전표 고치기' + (B.others ? ' <span style="font-size:12px;font-weight:600;color:#7c3aed">· 같은 날 다른 전표 ' + B.others + '개 <a href="javascript:void 0" onclick="bsInDay(BS.id.dt0)">모두 보기</a></span>' : '') + '</h3><span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><label style="font-size:13.5px;font-weight:800">들어오는 날 <input id="id_dt" type="date" value="' + esc(B.dt) + '" onchange="BS.id.dt=this.value" style="padding:6px;font-size:14px;border:2px solid #0e7490;border-radius:7px"></label>' + _bsB("#475569", "닫기", "bsIdClose()") + '</span></div>';
   h += '<datalist id="idItems">' + items.map(function(r){ return '<option value="' + esc(r.k) + '">' + esc(_bsLbl(r.k)) + '</option>'; }).join("") + '</datalist>' + _bsFromList("idFroms");
   h += '<div style="max-height:52vh;overflow:auto;border:1px solid #e2e8f0;border-radius:8px"><table style="width:100%;border-collapse:collapse;table-layout:fixed;font-size:13.5px"><colgroup><col style="width:22%"><col style="width:15%"><col style="width:20%"><col><col style="width:62px"></colgroup><thead><tr style="background:#ecfeff;position:sticky;top:0;z-index:1"><th style="padding:6px;text-align:left">품목</th><th style="padding:6px;text-align:right">수량 (개)</th><th style="padding:6px;text-align:left">거래처</th><th style="padding:6px;text-align:left">비고 · 거래처에 남은 것</th><th style="padding:6px">빼기</th></tr></thead><tbody>';
   B.rows.forEach(function(r, i){
@@ -872,7 +876,7 @@ function bsIdSave(){
   var S = BS.ALL[BS.cur], up = {}, newIt = [], saved = [];
   B.rows.forEach(function(r){
     if(r.del){ if(r.id) up["inb/" + r.id] = null; return; }
-    var key = r.id || _bsRef("inb").push().key, it = r.item.trim(), v = Object.assign({}, r.id ? S.inb[r.id] : {}, { dt: B.dt, item: it, qty: r.qty, from: r.from.trim() || _bsOneFrom(it), note: r.note.trim() });
+    var key = r.id || _bsRef("inb").push().key, it = r.item.trim(), v = Object.assign({}, r.id ? S.inb[r.id] : {}, { dt: B.dt, item: it, qty: r.qty, from: r.from.trim() || _bsOneFrom(it), note: r.note.trim() }); v.slip = B.slip || (r.id ? _bsSlip(r.id, S.inb[r.id]) : "") || B.newSlip || (B.newSlip = key);
     up["inb/" + key] = v; saved.push([key, v]);
     if(!(S.items || {})[it] && !up["items/" + it]){ up["items/" + it] = { nm: "", kg: 8.8, order: 0, real: "" }; newIt.push(it); }
   });
