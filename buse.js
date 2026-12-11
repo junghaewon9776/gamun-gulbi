@@ -455,7 +455,7 @@ function bsDelay(id){
   h += '<div style="font-size:13px;color:#475569;margin-bottom:8px"><b>' + esc(_bsLbl(w.item)) + '</b> ' + _bsW(_bsQE(w)) + '개 · ' + esc(w.loc || "위치 없음") + ' · 지금 너는 날 ' + (w.dry ? _bsDH(w.dry) : "-") + (w.hold ? ' · <b style="color:#7c3aed">보류 중</b>' : '') + '</div>';
   h += '<label style="font-size:14px;font-weight:700">새로 너는 날 <input id="bdDt" type="date" value="' + def + '" min="' + esc(w.thaw || "") + '" onchange="_bsDelayChk(\'' + id + '\')" style="padding:8px;border:2px solid #0e7490;border-radius:8px;font-size:16px;margin-left:6px"></label>';
   h += '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:8px">' + q("오늘", _bsToday()) + q("내일", _bsAdd(_bsToday(), 1)) + (w.dry ? q("+1일", _bsAdd(cur, 1)) + q("+2일", _bsAdd(cur, 2)) + q("+3일", _bsAdd(cur, 3)) + q("+7일", _bsAdd(cur, 7)) : "") + '</div>';
-  h += '<div id="bdChk" style="margin-top:10px"></div><div style="text-align:right;margin-top:12px">' + _bsB("#16a34a", "💾 이 날로 널기", "bsDelayGo('" + id + "')", "padding:9px 22px;font-size:14px") + '</div>';
+  h += '<div id="bdChk" style="margin-top:10px"></div><div style="text-align:right;margin-top:12px">' + '<span style="display:inline-flex;gap:6px">' + _bsB("#475569", "닫기", "closePopup()", "padding:9px 18px;font-size:14px") + _bsB("#16a34a", "💾 이 날로 널기", "bsDelayGo('" + id + "')", "padding:9px 22px;font-size:14px") + '</span>' + '</div>';
   openPopup(h, 560); _bsDelayChk(id);
 }
 // 고른 날로 널면: 걷는 날 + 구역마다 ✅/🟠/❌ + 날짜 띠
@@ -494,7 +494,7 @@ function bsWalkNow(id){
   h += '<div style="font-size:13px;color:#475569;margin-bottom:8px"><b>' + esc(_bsLbl(w.item)) + '</b> ' + _bsW(_bsQE(w)) + '개 · 너는 날 ' + _bsDH(w.dry) + ' · 예정 걷는 날 ' + _bsDH(wp) + ' (' + w.dur + '일)</div>';
   h += '<label style="font-size:14px;font-weight:700">실제 걷은 날 <input id="bkDt" type="date" value="' + def + '" min="' + esc(w.dry) + '" onchange="_bsWalkChk(\'' + id + '\')" style="padding:8px;border:2px solid #dc2626;border-radius:8px;font-size:16px;margin-left:6px"></label>';
   h += '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:8px">' + q("오늘", _bsToday()) + q("예정일", wp) + q("예정 −2일", _bsAdd(wp, -2)) + q("예정 −1일", _bsAdd(wp, -1)) + q("예정 +1일", _bsAdd(wp, 1)) + '</div>';
-  h += '<div id="bkChk" style="margin-top:10px;font-size:14px"></div><div style="text-align:right;margin-top:12px">' + _bsB("#dc2626", "🧺 걷음으로 저장", "bsWalkGo('" + id + "')", "padding:9px 22px;font-size:14px") + '</div>';
+  h += '<div id="bkChk" style="margin-top:10px;font-size:14px"></div><div style="text-align:right;margin-top:12px">' + '<span style="display:inline-flex;gap:6px">' + _bsB("#475569", "닫기", "closePopup()", "padding:9px 18px;font-size:14px") + _bsB("#dc2626", "🧺 걷음으로 저장", "bsWalkGo('" + id + "')", "padding:9px 22px;font-size:14px") + '</span>' + '</div>';
   openPopup(h, 520); _bsWalkChk(id);
 }
 function _bsWalkChk(id){ var el = document.getElementById("bkChk"), d = (document.getElementById("bkDt") || {}).value, w = _bsS().work[id]; if(!el) return; if(!d){ el.innerHTML = ""; return; } var n = _bsDiff(d, w.dry); el.innerHTML = d < w.dry ? '<b style="color:#dc2626">⚠️ 너는 날보다 빨라요</b>' : '말린 날 <b style="font-size:17px">' + n + '일</b>' + (n !== _bsN(w.dur) ? ' <span style="color:#7c3aed">(예정 ' + w.dur + '일 → ' + (n > w.dur ? '+' : '') + (n - w.dur) + '일)</span>' : ' (예정대로)'); }
@@ -525,7 +525,7 @@ function bsWorkEdit(id){
   zl.forEach(function(nm){ var z = zones.filter(function(x){ return _bsZK(x.nm) === _bsZK(nm); })[0], on = window._bwLocs.some(function(p){ return _bsZK(p.loc) === _bsZK(nm); });
     h += '<label style="display:inline-flex;align-items:center;gap:3px;border:1px solid ' + (on ? "#0e7490" : "#cbd5e1") + ';background:' + (on ? "#ecfeff" : "#fff") + ';border-radius:14px;padding:3px 9px;cursor:pointer;font-size:12.5px"><input type="checkbox" class="bwZ" value="' + esc(nm) + '"' + (on ? " checked" : "") + ' onchange="_bsLocToggle(this,\'' + (id || "") + '\')"> ' + esc(nm) + (z ? ' <span style="color:#64748b;font-size:11px">' + _bsW(z.cap) + '</span>' : ' <span style="color:#a16207;font-size:11px">목록에 없음</span>') + '</label>'; });
   h += '</div><div id="bwSplit"></div></div>' + '<label style="font-size:13px;display:block;margin-top:10px">비고<input id="bw_note" value="' + esc(d.note || "") + '" style="width:100%;padding:7px;border:1px solid #cbd5e1;border-radius:6px;box-sizing:border-box"></label>';
-  h += '<div id="bwCalc" style="margin-top:12px"></div><div style="display:flex;justify-content:space-between;margin-top:12px">' + (id ? _bsB("#dc2626", "🗑 삭제", "bsWorkDel('" + id + "')") : "<span></span>") + _bsB("#16a34a", "💾 저장", "bsWorkSave('" + (id || "") + "')", "padding:9px 24px;font-size:14px") + '</div>';
+  h += '<div id="bwCalc" style="margin-top:12px"></div><div style="display:flex;justify-content:space-between;margin-top:12px">' + (id ? _bsB("#dc2626", "🗑 삭제", "bsWorkDel('" + id + "')") : "<span></span>") + '<span style="display:inline-flex;gap:6px">' + _bsB("#475569", "닫기", "closePopup()", "padding:9px 18px;font-size:14px") + _bsB("#16a34a", "💾 저장", "bsWorkSave('" + (id || "") + "')", "padding:9px 24px;font-size:14px") + '</span>' + '</div>';
   openPopup(h, 600); _bsLocUI(id || ""); _bsWorkCalc(id || "");
 }
 function _bsLocToggle(cb, id){
@@ -681,6 +681,7 @@ function dBsStock(){
   h += '</tbody></table></div><div class="mut" style="font-size:11.5px;padding:6px 12px">마리당 g = 8,000 ÷ 미수 (엑셀과 같게) · 총 두름 = 발주 × 미수 ÷ 10 · 키로수 = 발주 × 상자 kg · 작업 남은 = 발주 − 작업 − 판매 · 냉장고 재고 = 입고 − 작업 − 판매 · 오차 = 실재고 − 냉장고 재고</div></div>';
   // 날짜별 장부
   var L = BS.item ? led.filter(function(e){ return e.item === BS.item; }) : led;
+  var ovf = _bsOverflow();
   h += '<div class="card" style="padding:0;overflow:hidden"><div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;flex-wrap:wrap;gap:6px"><div><b>날짜별 입고·작업</b> ' + (BS.item ? '<span style="background:#0e7490;color:#fff;border-radius:10px;padding:2px 9px;font-size:12px">' + esc(_bsLbl(BS.item)) + ' 만</span> <a href="javascript:void 0" onclick="BS.item=\'\';draw()" style="font-size:12px">전체 보기</a>' : '<span class="mut" style="font-size:12px">— 위 품목 이름을 누르면 그 품목만</span>') + '</div>';
   if(can) h += '<div style="display:flex;gap:6px;flex-wrap:wrap">' + _bsB("#7c3aed", "📨 거래처 입고 양식 (링크·QR)", "bsPubLink()") + _bsB("#16a34a", "+ 입고 등록", "bsInEdit('')", "padding:8px 16px") + _bsB("#be185d", "📤 판매 (작업 안 함)", "bsSaleEdit('')", "padding:8px 16px") + '</div>';
   h += '</div><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px;min-width:720px"><thead><tr style="background:#ecfeff">';
@@ -689,11 +690,12 @@ function dBsStock(){
   if(!L.length) h += '<tr><td colspan="8" style="padding:30px;text-align:center;color:#94a3b8">아직 없어요</td></tr>';
   L.forEach(function(e){
     var isIn = e.t === "in", isSale = e.t === "sale", C = 'style="padding:6px;border-bottom:1px solid #f1f5f9;text-align:right;white-space:nowrap"';
-    h += '<tr style="background:' + (e.fridge < 0 ? "#fee2e2" : isIn && e.busanS < 0 ? "#fff7ed" : isIn ? "#f0fdf4" : isSale ? "#fdf2f8" : "#fff") + '"><td style="padding:6px;border-bottom:1px solid #f1f5f9;white-space:nowrap">' + _bsDH(e.dt) + '</td><td style="padding:6px;border-bottom:1px solid #f1f5f9;font-weight:700">' + esc(_bsLbl(e.item)) + '</td>';
+    var ovW = e.t === "work" && ovf.ids[e.id], slW = e.t === "work" && !ovW && ovf.slids[e.id];
+    h += '<tr style="' + (ovW ? 'box-shadow:inset 4px 0 0 #dc2626;' : '') + 'background:' + (e.fridge < 0 || ovW ? "#fee2e2" : isIn && e.busanS < 0 ? "#fff7ed" : isIn ? "#f0fdf4" : isSale ? "#fdf2f8" : "#fff") + '"><td style="padding:6px;border-bottom:1px solid #f1f5f9;white-space:nowrap">' + _bsDH(e.dt) + '</td><td style="padding:6px;border-bottom:1px solid #f1f5f9;font-weight:700">' + esc(_bsLbl(e.item)) + '</td>';
     h += '<td ' + C + '>' + (isIn ? '<b style="color:#16a34a">+' + _bsW(e.qty) + '</b>' : '') + '</td><td ' + C + '>' + (isSale ? '<b style="color:#be185d">−' + _bsW(e.qty) + '</b>' : !isIn ? '<b style="color:#2563eb">−' + _bsW(e.qty) + '</b>' : '') + '</td>';
     h += '<td ' + C + '>' + (e.fridge < 0 ? '<span style="background:#dc2626;color:#fff;border-radius:8px;padding:1px 7px;font-weight:800">' + _bsW(-e.fridge) + ' 모자람</span>' : '<b>' + _bsW(e.fridge) + '</b>') + '</td>';
     h += '<td ' + C + '>' + (!isIn ? '' : e.busanS < 0 ? '<span style="background:#ea580c;color:#fff;border-radius:8px;padding:1px 7px;font-weight:800">' + (e.from ? esc(e.from) + ' ' : '') + '발주보다 ' + _bsW(-e.busanS) + ' 더</span>' : _bsW(e.busanS)) + '</td>';
-    h += '<td style="padding:6px;border-bottom:1px solid #f1f5f9;font-size:12px;color:#475569">' + (isIn ? "🚚 입고" : isSale ? "📤 판매 → " : "🧊 해동 ") + esc(e.note) + '</td><td style="padding:6px;border-bottom:1px solid #f1f5f9;text-align:center">' + (can ? (isIn ? _bsB("#2563eb", "수정", "bsInEdit('" + e.id + "')", "padding:3px 9px") : isSale ? _bsB("#be185d", "수정", "bsSaleEdit('" + e.id + "')", "padding:3px 9px") : _bsB("#0e7490", "작업", "bsWorkEdit('" + e.id + "')", "padding:3px 9px")) : "") + '</td></tr>';
+    h += '<td style="padding:6px;border-bottom:1px solid #f1f5f9;font-size:12px;color:#475569">' + (isIn ? "🚚 입고" : isSale ? "📤 판매 → " : "🧊 해동 ") + esc(e.note) + (ovW ? '<div style="margin-top:2px"><span style="font-size:11px;color:#fff;background:#dc2626;border-radius:8px;padding:0 6px;font-weight:800">⚠ 건조장 자리 넘침 ' + esc(ovf.ids[e.id].join("·")) + '</span></div><div style="text-align:left">' + _bsLapTxt({ id: e.id }, ovf).replace(/margin:2px auto 0/g, "margin:2px 0 0") + '</div>' : slW ? '<div style="margin-top:2px"><span style="font-size:11px;color:#fff;background:#f59e0b;border-radius:8px;padding:0 6px;font-weight:800">≈ 살짝 넘침 · 널 수 있겠음</span></div>' : '') + '</td><td style="padding:6px;border-bottom:1px solid #f1f5f9;text-align:center">' + (can ? (isIn ? _bsB("#2563eb", "수정", "bsInEdit('" + e.id + "')", "padding:3px 9px") : isSale ? _bsB("#be185d", "수정", "bsSaleEdit('" + e.id + "')", "padding:3px 9px") : _bsB("#0e7490", "작업", "bsWorkEdit('" + e.id + "')", "padding:3px 9px")) : "") + '</td></tr>';
   });
   h += '</tbody></table></div></div>';
   return h;
@@ -709,7 +711,7 @@ function bsInEdit(id){
   h += '<label style="font-size:13px">비고<input id="bi_note" value="' + esc(x.note || "") + '" style="width:100%;padding:7px;border:1px solid #cbd5e1;border-radius:6px;box-sizing:border-box"></label></div>' + _bsFromList("biFroms");
   h += '<datalist id="biItems">' + items.map(function(k){ return '<option value="' + esc(k) + '">' + esc(_bsLbl(k)) + '</option>'; }).join("") + '</datalist>';
   h += '<div id="biStock"></div><div class="mut" style="font-size:12px;margin-top:8px">거래처 남은 재고 = 그 품목 총 발주 − 지금까지 입고 (품목별 현황에서 발주 수량을 넣어 두세요)</div>';
-  h += '<div style="display:flex;justify-content:space-between;margin-top:12px">' + (id ? _bsB("#dc2626", "🗑 삭제", "bsInDel('" + id + "')") : "<span></span>") + _bsB("#16a34a", "💾 저장", "bsInSave('" + (id || "") + "')", "padding:9px 24px") + '</div>';
+  h += '<div style="display:flex;justify-content:space-between;margin-top:12px">' + (id ? _bsB("#dc2626", "🗑 삭제", "bsInDel('" + id + "')") : "<span></span>") + '<span style="display:inline-flex;gap:6px">' + _bsB("#475569", "닫기", "closePopup()", "padding:9px 18px;font-size:14px") + _bsB("#16a34a", "💾 저장", "bsInSave('" + (id || "") + "')", "padding:9px 24px") + '</span>' + '</div>';
   openPopup(h, 520); _bsInSim(id || "");
 }
 function _bsInSim(id){ var g = function(k){ var e = document.getElementById("bi_" + k); return e ? e.value.trim() : ""; }, el = document.getElementById("biStock"); if(el) el.innerHTML = _bsSimHtml({ t: "in", id: id, dt: g("dt"), item: g("item"), qty: _bsN(g("qty")) }); }
@@ -779,7 +781,7 @@ function bsSaleEdit(id){
   h += '<label style="font-size:13px;grid-column:1/3">비고<input id="bsl_note" value="' + esc(x.note || "") + '" style="' + I + '"></label></div>';
   h += '<div id="bslStock"></div>';
   h += '<datalist id="bslItems">' + items.map(function(k){ return '<option value="' + esc(k) + '">' + esc(_bsLbl(k)) + '</option>'; }).join("") + '</datalist><datalist id="bslTos">' + Object.keys(tos).map(function(t){ return '<option value="' + esc(t) + '">'; }).join("") + '</datalist>';
-  h += '<div style="display:flex;justify-content:space-between;margin-top:12px">' + (id ? _bsB("#dc2626", "🗑 지우기", "bsSaleDel('" + id + "')") : "<span></span>") + _bsB("#16a34a", "💾 저장", "bsSaleSave('" + (id || "") + "')", "padding:9px 24px") + '</div>';
+  h += '<div style="display:flex;justify-content:space-between;margin-top:12px">' + (id ? _bsB("#dc2626", "🗑 지우기", "bsSaleDel('" + id + "')") : "<span></span>") + '<span style="display:inline-flex;gap:6px">' + _bsB("#475569", "닫기", "closePopup()", "padding:9px 18px;font-size:14px") + _bsB("#16a34a", "💾 저장", "bsSaleSave('" + (id || "") + "')", "padding:9px 24px") + '</span>' + '</div>';
   openPopup(h, 520); _bsSaleSim(id || "");
 }
 function _bsSaleSim(id){ var g = function(k){ var e = document.getElementById("bsl_" + k); return e ? e.value.trim() : ""; }, el = document.getElementById("bslStock"); if(el) el.innerHTML = _bsSimHtml({ t: "sale", id: id, dt: g("dt"), item: g("item"), qty: _bsN(g("qty")) }); }
@@ -801,7 +803,7 @@ function bsItemEdit(k){
   h += F("📅 원료 들어올 수 있는 날 — 부터", "avF", it.avF || "", "date") + F("📅 ~ 까지 (비우면 끝 없음)", "avT", it.avT || "", "date") + '</div>';
   h += '<div class="mut" style="font-size:12px;margin-top:4px">이 기간 밖으로 입고·해동이 잡히면 🟣 로 알려 줘요 (비우면 언제든 가능)</div>';
   h += '<div class="mut" style="font-size:12px;margin-top:8px">발주 수량은 위 <b>📝 발주</b>에서 넣어요' + (_bsN(it.order) ? ' (엑셀에서 온 발주 ' + _bsW(it.order) + '개 포함)' : '') + '</div>';
-  h += '<div style="display:flex;justify-content:space-between;margin-top:12px">' + (k ? _bsB("#dc2626", "🗑 품목 삭제", "bsItemDel('" + esc(k) + "')") : "<span></span>") + _bsB("#16a34a", "💾 저장", "bsItemSave('" + esc(k || "") + "')", "padding:9px 24px") + '</div>';
+  h += '<div style="display:flex;justify-content:space-between;margin-top:12px">' + (k ? _bsB("#dc2626", "🗑 품목 삭제", "bsItemDel('" + esc(k) + "')") : "<span></span>") + '<span style="display:inline-flex;gap:6px">' + _bsB("#475569", "닫기", "closePopup()", "padding:9px 18px;font-size:14px") + _bsB("#16a34a", "💾 저장", "bsItemSave('" + esc(k || "") + "')", "padding:9px 24px") + '</span>' + '</div>';
   openPopup(h, 500);
 }
 function bsItemSave(k){
@@ -972,7 +974,7 @@ function dBsZone(){
 function bsZoneEdit(){
   var z = _bsZones(), h = '<h3 style="margin:0 0 6px">⚙️ 구역 · 최대 두름 <button class="btn" style="background:#475569;float:right" onclick="closePopup()">닫기</button></h3><div class="mut" style="font-size:12px;margin-bottom:8px">' + BS.cur + ' 시즌 구역. 이름은 작업 위치와 같게 (띄어쓰기는 상관없어요)</div><div id="bzList">';
   z.forEach(function(x){ h += _bsZoneRow(x.nm, x.cap); });
-  h += '</div>' + _bsB("#0e7490", "+ 구역 추가", "document.getElementById('bzList').insertAdjacentHTML('beforeend',_bsZoneRow('',0))") + '<div style="text-align:right;margin-top:12px">' + _bsB("#16a34a", "💾 저장", "bsZoneSave()", "padding:9px 24px") + '</div>';
+  h += '</div>' + _bsB("#0e7490", "+ 구역 추가", "document.getElementById('bzList').insertAdjacentHTML('beforeend',_bsZoneRow('',0))") + '<div style="text-align:right;margin-top:12px">' + '<span style="display:inline-flex;gap:6px">' + _bsB("#475569", "닫기", "closePopup()", "padding:9px 18px;font-size:14px") + _bsB("#16a34a", "💾 저장", "bsZoneSave()", "padding:9px 24px") + '</span>' + '</div>';
   openPopup('<div style="max-height:80vh;overflow:auto">' + h + '</div>', 460);
 }
 function _bsZoneRow(nm, cap){ return '<div class="bzRow" style="display:flex;gap:6px;margin-bottom:5px"><input class="bzN" value="' + esc(nm) + '" placeholder="구역 이름" style="flex:2;padding:6px;border:1px solid #cbd5e1;border-radius:5px"><input class="bzC" type="number" value="' + esc(cap) + '" placeholder="최대 두름" style="flex:1;padding:6px;border:1px solid #cbd5e1;border-radius:5px"><button class="btn" style="background:#dc2626;color:#fff" onclick="this.parentNode.remove()">✕</button></div>'; }
@@ -1135,7 +1137,7 @@ function bsOrdEdit(id){
   var bases = {}; items.forEach(function(k){ bases[_bsBase(k)] = 1; });
   h += '<datalist id="boItems">' + Object.keys(bases).map(function(k){ return '<option value="' + esc(k) + '">'; }).join("") + '</datalist>';
   h += '<div id="boNew" style="display:none;margin-top:10px;background:#f5f3ff;border-radius:8px;padding:8px 10px"><div style="font-size:12.5px;font-weight:700;color:#6d28d9;margin-bottom:6px">새 품목이에요 — 원료 품명도 넣어 두면 좋아요 (선택)</div>' + F("원료 품명", "nm", it.nm || "", "text", 'placeholder="마오가, 생마소오가..."') + '</div>';
-  h += '<div style="display:flex;justify-content:space-between;margin-top:12px">' + (id ? _bsB("#dc2626", "🗑 삭제", "bsOrdDel('" + id + "')") : "<span></span>") + _bsB("#16a34a", "💾 저장", "bsOrdSave('" + (id || "") + "')", "padding:9px 24px") + '</div>';
+  h += '<div style="display:flex;justify-content:space-between;margin-top:12px">' + (id ? _bsB("#dc2626", "🗑 삭제", "bsOrdDel('" + id + "')") : "<span></span>") + '<span style="display:inline-flex;gap:6px">' + _bsB("#475569", "닫기", "closePopup()", "padding:9px 18px;font-size:14px") + _bsB("#16a34a", "💾 저장", "bsOrdSave('" + (id || "") + "')", "padding:9px 24px") + '</span>' + '</div>';
   openPopup(h, 520); _bsOrdItem();
 }
 function _bsOrdItem(){
@@ -1193,7 +1195,7 @@ function bsPubOk(k){
   h += '<label style="font-size:13px">입고일 <input id="bp_dt" type="date" value="' + esc(x.dt) + '" style="padding:6px;border:1px solid #cbd5e1;border-radius:6px"></label> <label style="font-size:13px;margin-left:8px">거래처 <input id="bp_from" value="' + esc(_bsFromGuess(x.from)) + '" list="bpFroms" style="width:150px;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-weight:700"></label>' + _bsFromList("bpFroms") + '<div class="mut" style="font-size:11.5px;margin-top:2px">양식에 적은 이름: ' + esc(x.from || "") + ' — 발주 업체 이름과 같게 맞춰 주세요</div><table style="width:100%;border-collapse:collapse;font-size:13.5px;margin-top:8px"><tr style="background:#f5f3ff"><th style="padding:6px;text-align:left">품목</th><th style="text-align:right">거래처가 보낸 수량</th><th style="text-align:right">실제 받은 수량</th></tr>';
   (x.lines || []).forEach(function(l, i){ h += '<tr><td style="padding:6px"><input class="bpI" value="' + esc(l.item) + '" list="bpItems" style="width:110px;padding:5px;border:1px solid #cbd5e1;border-radius:5px;font-weight:700"></td><td style="text-align:right">' + _bsW(l.qty) + '</td><td style="text-align:right"><input class="bpQ" data-sent="' + _bsN(l.qty) + '" type="number" value="' + _bsN(l.qty) + '" style="width:100px;padding:5px;border:1px solid #cbd5e1;border-radius:5px;text-align:right"></td></tr>'; });
   h += '</table><datalist id="bpItems">' + _bsSummary().map(function(r){ return '<option value="' + esc(r.k) + '">' + esc(_bsLbl(r.k)) + '</option>'; }).join("") + '</datalist><div class="mut" style="font-size:12px;margin-top:6px">실제로 센 수량이 다르면 고쳐서 넣으세요 (차이는 비고에 남아요)</div>';
-  h += '<div style="text-align:right;margin-top:12px">' + _bsB("#16a34a", "💾 입고로 넣기", "bsPubSave('" + k + "')", "padding:9px 22px") + '</div>';
+  h += '<div style="text-align:right;margin-top:12px">' + '<span style="display:inline-flex;gap:6px">' + _bsB("#475569", "닫기", "closePopup()", "padding:9px 18px;font-size:14px") + _bsB("#16a34a", "💾 입고로 넣기", "bsPubSave('" + k + "')", "padding:9px 22px") + '</span>' + '</div>';
   openPopup(h, 520);
 }
 function bsPubSave(k){
@@ -1361,7 +1363,7 @@ function _bsImportPreview(P, fname){
   if(ws.length) h += '<div style="background:#fef3c7;border-radius:8px;padding:8px 10px;margin-top:8px;font-size:12.5px;color:#92400e;max-height:110px;overflow:auto">⚠️ ' + ws.map(esc).join("<br>⚠️ ") + '</div>';
   h += '<div style="margin-top:10px;font-size:13.5px"><b>넣을 시즌</b> <input id="bimSea" value="' + esc(sea) + '" style="width:80px;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-weight:800" oninput="document.getElementById(\'bimEx\').style.display=_bsSeasons().indexOf(this.value.trim())>=0?\'\':\'none\'"> 시즌';
   h += '<div id="bimEx" style="display:' + (exist ? "" : "none") + ';margin-top:6px;background:#fef2f2;border-radius:6px;padding:7px 9px;font-size:12.5px;color:#991b1b">이미 있는 시즌이에요 — <b>엑셀 내용으로 통째로 바뀌어요</b> — 발주도 엑셀의 「총 발주」로 (지금 내용은 백업해 둬요).</div></div>';
-  h += '<div style="text-align:right;margin-top:12px">' + _bsB("#16a34a", "✅ 이대로 넣기", "bsImportGo()", "padding:10px 22px;font-size:14px") + '</div>';
+  h += '<div style="text-align:right;margin-top:12px">' + '<span style="display:inline-flex;gap:6px">' + _bsB("#475569", "닫기", "closePopup()", "padding:9px 18px;font-size:14px") + _bsB("#16a34a", "✅ 이대로 넣기", "bsImportGo()", "padding:10px 22px;font-size:14px") + '</span>' + '</div>';
   openPopup('<div style="max-height:85vh;overflow:auto">' + h + '</div>', 620);
 }
 // 엑셀 내용 → 시즌 데이터 (통째로 — 발주는 엑셀 '총 발주'가 기준. 받기 파일의 총 발주엔 발주 기록이 이미 더해져 있어서 ord 를 남기면 두 번 셈)
