@@ -897,7 +897,9 @@ function _bsFreeHint(dt){
   var h = '<details open style="margin-bottom:8px;border:2px solid #16a34a;border-radius:10px;background:#f0fdf4;padding:6px 10px"><summary style="cursor:pointer;font-weight:900;color:#166534">💡 이 날 빈 자리 — 앞당겨 널 수 있는 것 <span class="mut" style="font-weight:400;font-size:11.5px">(오래 너는 것 먼저 · 날짜는 🪝 작업에서 직접 고치세요)</span></summary><div style="font-size:12.5px;margin-top:4px">';
   if(open.length){
     h += '<div style="padding:4px 0"><b style="color:#166534">🟢 뒤에 걸 계획 없는 곳 (계속 빔) → 오래 너는 것 일찍 널기 좋아요</b><br>' + open.map(function(o){ return esc(o.z) + ' <b>' + _bsW(o.free) + '</b>'; }).join(" · ") + ' 두름 여유';
-    var c = later.map(function(r){ return { r: r, zs: open.filter(function(o){ return r.doo <= o.free * (1 + BS_SLIGHT); }).map(function(o){ return o.z; }) }; }).filter(function(x){ return x.zs.length; }).slice(0, 4);
+    // 한 곳에 다 안 들어가면 큰 곳부터 나눠 널기 (2곳 이상)
+    var split = function(r){ var L = open.slice().sort(function(x, y){ return y.free - x.free; }), got = 0, pick = []; for(var i = 0; i < L.length && got < r.doo; i++){ pick.push(L[i].z + " " + _bsW(Math.min(L[i].free, r.doo - got))); got += L[i].free; } return got >= r.doo ? ["나눠서 → " + pick.join(" + ")] : []; };
+    var c = later.map(function(r){ var zs = open.filter(function(o){ return r.doo <= o.free * (1 + BS_SLIGHT); }).map(function(o){ return o.z; }); return { r: r, zs: zs.length ? zs : split(r) }; }).filter(function(x){ return x.zs.length; }).slice(0, 4);
     h += c.length ? c.map(function(x){ return ln(x.r, x.zs); }).join("") : '<div class="mut" style="padding-left:10px">앞당길 작업 없음</div>';
     h += '</div>';
   }
