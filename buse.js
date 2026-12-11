@@ -908,6 +908,18 @@ function _bsFreeHint(dt){
   if(bn.length) h += '<div style="border-top:1px dashed #bbf7d0;padding:4px 0" class="mut">잠깐 비지만 그 안에 끝나는 작업 없음: ' + bn.map(function(o){ return esc(o.z) + ' ' + o.gap + '일 (' + _bsMS(o.nx.dry) + '까지)'; }).join(" · ") + '</div>';
   return h + '</div></details>';
 }
+// 🔁 구역별 마디 — 한 구역에 몇 번 돌려 너나 (①②③…) · 마지막 마디 뒤는 계속 빔 = 오래 너는 것 자리
+function _bsRounds(dt){
+  var live = _bsWork().filter(function(r){ return r.dry && r.walk && !r.hold; }), h = '';
+  _bsZones().forEach(function(z){ var zk = _bsZK(z.nm), L = live.filter(function(r){ return r.parts.some(function(p){ return _bsZK(p.loc) === zk; }); }).sort(function(a, b){ return a.dry.localeCompare(b.dry); });
+    // 같은 날 같이 넌 것은 한 마디로
+    var R = []; L.forEach(function(r){ var g = R[R.length - 1]; if(g && g.dry === r.dry) { g.rs.push(r); if(r.walk > g.walk) g.walk = r.walk; } else R.push({ dry: r.dry, walk: r.walk, rs: [r] }); });
+    var n = R.length, cells = R.map(function(g, i){ var lg = g.rs.some(function(r){ return r.days >= 25; }), now = g.dry <= dt && dt < g.walk, gap = i ? _bsDiff(g.dry, R[i - 1].walk) : 0;
+      return (gap > 1 ? '<span style="color:#94a3b8;font-size:11px">' + gap + '일 빔 → </span>' : '') + '<span style="display:inline-block;border-radius:6px;padding:2px 6px;margin:2px 0;border:' + (now ? "2px solid #0f172a" : "1px solid #cbd5e1") + ';background:' + (lg ? "#fef3c7" : "#fff") + '"><b>' + "①②③④⑤⑥⑦⑧⑨⑩".charAt(i) + '</b> ' + g.rs.map(function(r){ return esc(_bsBase(r.item)); }).join("·") + ' <span style="font-size:11px;color:#475569">' + _bsMS(g.dry) + '~' + _bsMS(g.walk) + ' · ' + _bsDiff(g.walk, g.dry) + '일' + (lg ? ' 🐢' : '') + '</span></span>'; }).join(' → ');
+    h += '<tr><td style="padding:5px 7px;border-bottom:1px solid #f1f5f9;font-weight:700;white-space:nowrap">' + esc(z.nm) + '<br><span style="font-size:11px;color:#0e7490">' + (n ? n + '마디' : '안 씀') + '</span></td><td style="padding:5px 7px;border-bottom:1px solid #f1f5f9;font-size:12.5px">' + (n ? cells + ' → <b style="color:#166534">' + _bsMS(R[n - 1].walk) + '부터 계속 빔</b>' : '<b style="color:#166534">계속 빔</b> — 오래 너는 것 놓기 좋아요') + '</td></tr>';
+  });
+  return '<div class="card" style="padding:0;overflow:hidden;margin-bottom:10px"><div style="padding:8px 10px;background:#ecfeff"><b style="font-size:15px">🔁 구역별 마디 — 한 자리에 몇 번 돌려 너나</b><div class="mut" style="font-size:12px;margin-top:2px">①②③ = 그 자리에 널고 걷는 순서 · 🐢 노란 칸 = 오래 너는 것(25일 넘게) · 굵은 테두리 = 고른 날 걸려 있는 마디<br>오래 너는 걸 <b>중간 마디</b>에 넣으면 그 뒤 마디가 다 밀려요. <b>마지막 마디(뒤가 계속 빔)</b>에 넣거나, 짧은 마디 2~3개 자리를 통째로 비워 그 자리에 넣으세요.</div></div><table style="width:100%;border-collapse:collapse">' + h + '</table></div>';
+}
 function dBsZone(){
   var g = _bsGate(); if(g) return g;
   var dt = BS.zdt || _bsToday(), can = _bsCan(), zones = _bsZones(), tot = 0, used = 0;
@@ -931,6 +943,7 @@ function dBsZone(){
     h += '<div onclick="BS.zsel=(BS.zsel===\'' + k + '\'?\'\':\'' + k + '\');draw()" style="' + st + 'cursor:pointer;justify-content:flex-start;gap:2px;background:' + (p > 1 + BS_SLIGHT ? "#fee2e2" : p > 1 ? "#fff7ed" : "#fff") + ';border:' + (p > 1 || o.list.length > 1 ? "3px" : "2px") + ' solid ' + (sel ? "#0f172a" : col(p)) + '"><b>' + esc(m[0]) + '</b>' + _bsZBar(o, cap) + (p > 1 ? '<span style="background:' + col(p) + ';color:#fff;border-radius:6px;font-size:11px;font-weight:800;padding:0 4px">' + (p > 1 + BS_SLIGHT ? '⚠ 넘침' : '≈ 살짝 넘침') + ' +' + _bsW(o.doo - cap) + '</span>' : o.list.length > 1 ? '<span style="background:#16a34a;color:#fff;border-radius:6px;font-size:11px;font-weight:800;padding:0 4px">↔ 겹침 OK</span>' : '') + '</div>';
   });
   h += '</div></div><div class="mut" style="font-size:11.5px;margin-top:6px">칸 색: <span style="color:#16a34a">● 최대 안</span> <span style="color:#f59e0b">● 살짝 넘침(' + Math.round(BS_SLIGHT * 100) + '% 이내 · 널 수 있겠음)</span> <span style="color:#dc2626">● 넘침</span> · 굵은 테두리 = 겹침 · 칸을 누르면 아래에 그 구역 작업이 나와요</div></div>';
+  h += _bsRounds(dt);
   // 구역별 표
   h += '<div class="card" style="padding:0;overflow:hidden"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr style="background:#ecfeff"><th style="padding:7px">구역</th><th>걸린 두름 / 최대</th><th style="width:40%">걸린 작업 (걷는 날)</th></tr></thead><tbody>';
   var rows = zones.filter(function(z){ return !BS.zsel || _bsZK(z.nm) === BS.zsel; });
