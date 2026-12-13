@@ -11,10 +11,10 @@
 var BS = { ALL: null, cur: "", loading: false, view: "thaw", zdt: "", zsel: "", item: "" };
 var BS_DUR = [13, 30, 45];
 var BS_SLIGHT = 0.05;   // 최대 두름의 5% 까지 넘치면 '살짝 넘침'(주황) — 1,800 이면 90두름까지
-var BS_ZONES = [["마당1", 1800], ["사무실입구", 1800], ["마당2", 1800], ["마당3", 1800], ["식당입구", 667], ["용탑앞", 800], ["용탑", 1800], ["4냉옆", 1000], ["4냉옆2", 1200], ["4냉옆3", 1200], ["테라스앞1", 320], ["테라스앞2", 320], ["테라스앞3", 320], ["저온창고1층", 1500], ["저온창고2층", 2000]];
+var BS_ZONES = [["마당1", 1800], ["사무실입구", 1800], ["마당2", 1800], ["마당3", 1800], ["식당입구", 667], ["용탑앞", 800], ["용탑", 1800], ["4냉옆", 1000], ["4냉옆2", 1200], ["테라스앞1", 320], ["테라스앞2", 320], ["테라스앞3", 320], ["저온창고1층", 1500], ["저온창고2층", 2000]];
 // 건조장 배치도 (엑셀 전개도 모양) — [이름, 구역, 줄, 칸, 줄수, 칸수]
-var BS_MAP = [["작업장", "", 1, 1, 1, 3], ["파 건조장", "", 2, 1, 1, 3], ["3냉", "", 3, 1, 1, 3], ["4냉", "", 3, 4, 1, 3], ["4냉옆", "4냉옆", 3, 7, 1, 1], ["4냉옆2", "4냉옆2", 3, 8, 1, 1], ["4냉옆3", "4냉옆3", 3, 9, 1, 1],
-  ["테라스앞1", "테라스앞1", 4, 7, 1, 1], ["테라스앞2", "테라스앞2", 4, 8, 1, 1], ["테라스앞3", "테라스앞3", 4, 9, 1, 1], ["식당마당 좌", "", 5, 7, 1, 1], ["식당마당 우", "", 5, 9, 1, 1], ["사무실", "", 5, 1, 1, 2],
+var BS_MAP = [["작업장", "", 1, 1, 1, 3], ["파 건조장", "파 건조장", 2, 1, 1, 3], ["3냉", "", 3, 1, 1, 3], ["4냉", "", 3, 4, 1, 3], ["4냉옆", "4냉옆", 3, 7, 1, 1], ["4냉옆2", "4냉옆2", 3, 8, 1, 1],
+  ["테라스앞1", "테라스앞1", 4, 7, 1, 1], ["테라스앞2", "테라스앞2", 4, 8, 1, 1], ["테라스앞3", "테라스앞3", 4, 9, 1, 1], ["식당마당 좌", "식당마당 좌", 5, 7, 1, 1], ["식당마당 우", "식당마당 우", 5, 9, 1, 1], ["사무실", "", 5, 1, 1, 2],
   ["저온 2층", "저온창고2층", 6, 1, 2, 1], ["저온 1층", "저온창고1층", 6, 2, 2, 1], ["마당1", "마당1", 6, 3, 3, 1], ["사무실입구", "사무실입구", 6, 4, 3, 1], ["마당2", "마당2", 6, 5, 3, 1], ["마당3", "마당3", 6, 6, 3, 1],
   ["식당입구", "식당입구", 6, 7, 3, 2], ["용탑앞", "용탑앞", 6, 9, 2, 1], ["용탑", "용탑", 8, 9, 1, 1], ["법성 ←　도 로　→ 영광", "", 9, 1, 1, 9]];
 
@@ -30,6 +30,8 @@ function _bsWd(dt){ return BS_WD[new Date(dt + "T00:00:00").getDay()] || ""; }
 function _bsMS(dt){ return dt ? (+dt.slice(5, 7)) + "/" + (+dt.slice(8, 10)) + "(" + _bsWd(dt) + ")" : ""; }   // 좁은 곳: 12/12(토)
 function _bsMD(dt){ return dt ? dt.replace(/-/g, ".") + "(" + _bsWd(dt) + ")" : ""; }                       // 2026.12.12(토)
 function _bsDH(dt){ if(!dt) return ""; var w = _bsWd(dt), c = w === "토" ? "#2563eb" : w === "일" ? "#dc2626" : ""; return '<span style="white-space:nowrap">' + dt.replace(/-/g, ".") + '<span style="' + (c ? "color:" + c + ";font-weight:800" : "") + '">(' + w + ')</span></span>'; }
+// 배치도 — 고친 게 있으면 /main/BuseMap (시즌 상관없이 하나)
+function _bsMap(){ var m = BS.MAP; return (m && m.length ? m : BS_MAP).filter(function(x){ return x && x[0]; }); }
 function _bsZK(s){ s = String(s || "").replace(/\s/g, ""); return ({ "저온2층": "저온창고2층", "저온1층": "저온창고1층", "4냉옆1": "4냉옆" })[s] || s; }
 function _bsKg(k){ var it = (_bsS().items || {})[k]; return it ? _bsN(it.kg) : 0; }
 function _bsBase(k){ return String(k || "").replace(/·[\d_]+kg$/, ""); }
@@ -83,6 +85,7 @@ function _bsFromList(id){ return '<datalist id="' + id + '">' + _bsFroms().map(f
 function _bsNms(){ var m = {}, W = _bsS().work || {}; Object.keys(W).forEach(function(i){ if(W[i].nm) m[W[i].nm] = 1; }); Object.keys(_bsS().items || {}).forEach(function(k){ var n = _bsS().items[k].nm; if(n) m[n] = 1; }); return Object.keys(m).sort(); }
 function _bsLoad(){
   if(BS.loading) return; BS.loading = true;
+  fbDb.ref("/main/BuseMap").once("value").then(function(s){ var v = s.val(); if(v && v.length){ BS.MAP = v; if(/^bs/.test(CTAB)) draw(); } }).catch(function(){});
   fbDb.ref("/main/Buse").once("value").then(function(s){
     BS.loading = false; BS.ALL = s.val() || {};
     var ss = _bsSeasons();
@@ -1034,7 +1037,7 @@ function dBsZone(){
   var h = _bsHead("🗺 건조장 자리", "그 날 어느 구역에 몇 두름 걸려 있는지") + (ovf.zones.length ? '<div class="card" style="margin-bottom:10px;padding:10px">' + _bsOverHtml(ovf) + '</div>' : '<div class="card" style="margin-bottom:10px;padding:10px 14px;background:#f0fdf4;border:2px solid #16a34a;font-weight:800;color:#166534">✅ 이 시즌 건조장 자리 넘치는 곳 없어요</div>') + (ovf.shared.length ? '<div class="card" style="margin-bottom:10px;padding:10px">' + _bsSharedHtml(ovf) + '</div>' : '');
   h += '<div class="card" style="margin-bottom:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>날짜</b><input type="date" value="' + dt + '" onchange="if(this.value)bsZGo(this.value)" style="width:auto;padding:7px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px">';
   h += _bsB("#475569", "◀ 하루 전", "BS.zdt=_bsAdd('" + dt + "',-1);draw()") + _bsB("#0e7490", "오늘", "BS.zdt='';draw()") + _bsB("#475569", "하루 뒤 ▶", "BS.zdt=_bsAdd('" + dt + "',1);draw()");
-  if(can) h += '<span style="margin-left:auto">' + _bsB("#7c3aed", "⚙️ 구역·최대 두름 고치기", "bsZoneEdit()") + '</span>';
+  if(can) h += '<span style="margin-left:auto">' + _bsB("#7c3aed", "⚙️ 구역·최대 두름 고치기", "bsZoneEdit()") + ' ' + _bsB("#b45309", "🧱 배치도 칸 위치 고치기", "bsMapEdit()") + '</span>';
   h += '</div>';
   var occ = {}; zones.forEach(function(z){ var o = _bsOcc(z.nm, dt); occ[_bsZK(z.nm)] = o; tot += _bsN(z.cap); used += o.doo; });
   var col = function(p){ return p > 1 + BS_SLIGHT ? "#dc2626" : p > 1 ? "#f59e0b" : p > 0 ? "#16a34a" : "#e2e8f0"; };
@@ -1042,12 +1045,13 @@ function dBsZone(){
   // 배치도
   h += '<div class="card" id="bsZMap" style="margin-bottom:10px"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:8px;align-items:center"><b>건조장 배치도</b><span style="font-size:13px">전체 <b>' + _bsW(used) + '</b> / ' + _bsW(tot) + '두름 (' + (tot ? Math.round(used / tot * 100) : 0) + '%)</span></div>';
   h += _bsZDay(dt) + _bsFreeHint(dt);
-  h += '<div style="overflow-x:auto"><div style="display:grid;grid-template-columns:repeat(9,minmax(78px,1fr));grid-auto-rows:minmax(52px,auto);gap:4px;min-width:720px">';
-  BS_MAP.forEach(function(m){
+  h += '<div style="overflow-x:auto"><div style="display:grid;grid-template-columns:repeat(' + MC + ',minmax(78px,1fr));grid-auto-rows:minmax(52px,auto);gap:4px;min-width:' + (MC * 80) + 'px">';
+  var MP = _bsMap(), MC = Math.max(9, Math.max.apply(null, MP.map(function(m){ return (+m[3] || 1) + (+m[5] || 1) - 1; })));
+  MP.forEach(function(m){
     var st = 'grid-row:' + m[2] + '/span ' + m[4] + ';grid-column:' + m[3] + '/span ' + m[5] + ';border-radius:6px;padding:4px;font-size:12px;text-align:center;display:flex;flex-direction:column;justify-content:center;';
     if(!m[1]){ h += '<div style="' + st + 'background:' + (/도 로/.test(m[0]) ? "#475569;color:#fff;font-weight:700" : "#f1f5f9;color:#64748b;border:1px dashed #cbd5e1") + '">' + esc(m[0]) + '</div>'; return; }
     var k = _bsZK(m[1]), cap = _bsCap(m[1]), o = occ[k] || { doo: 0, list: [] }, p = cap ? o.doo / cap : (o.doo ? 1 : 0), sel = BS.zsel === k;
-    h += '<div onclick="BS.zsel=(BS.zsel===\'' + k + '\'?\'\':\'' + k + '\');draw()" style="' + st + 'cursor:pointer;justify-content:flex-start;gap:2px;background:' + (p > 1 + BS_SLIGHT ? "#fee2e2" : p > 1 ? "#fff7ed" : "#fff") + ';border:' + (p > 1 || o.list.length > 1 ? "3px" : "2px") + ' solid ' + (sel ? "#0f172a" : col(p)) + '"><b>' + esc(m[0]) + '</b>' + _bsZBar(o, cap) + (p > 1 ? '<span style="background:' + col(p) + ';color:#fff;border-radius:6px;font-size:11px;font-weight:800;padding:0 4px">' + (p > 1 + BS_SLIGHT ? '⚠ 넘침' : '≈ 살짝 넘침') + ' +' + _bsW(o.doo - cap) + '</span>' : o.list.length > 1 ? '<span style="background:#16a34a;color:#fff;border-radius:6px;font-size:11px;font-weight:800;padding:0 4px">↔ 겹침 OK</span>' : '') + '</div>';
+    h += '<div onclick="BS.zsel=(BS.zsel===\'' + k + '\'?\'\':\'' + k + '\');draw()" style="' + st + 'cursor:pointer;justify-content:flex-start;gap:2px;background:' + (p > 1 + BS_SLIGHT ? "#fee2e2" : p > 1 ? "#fff7ed" : "#fff") + ';border:' + (p > 1 || o.list.length > 1 ? "3px" : "2px") + ' solid ' + (sel ? "#0f172a" : col(p)) + '"><b>' + esc(m[0]) + '</b>' + (cap ? '' : '<span style="font-size:10.5px;color:#a16207;font-weight:700">두름수 없음</span>') + _bsZBar(o, cap) + (p > 1 ? '<span style="background:' + col(p) + ';color:#fff;border-radius:6px;font-size:11px;font-weight:800;padding:0 4px">' + (p > 1 + BS_SLIGHT ? '⚠ 넘침' : '≈ 살짝 넘침') + ' +' + _bsW(o.doo - cap) + '</span>' : o.list.length > 1 ? '<span style="background:#16a34a;color:#fff;border-radius:6px;font-size:11px;font-weight:800;padding:0 4px">↔ 겹침 OK</span>' : '') + '</div>';
   });
   h += '</div></div><div class="mut" style="font-size:11.5px;margin-top:6px">칸 색: <span style="color:#16a34a">● 최대 안</span> <span style="color:#f59e0b">● 살짝 넘침(' + Math.round(BS_SLIGHT * 100) + '% 이내 · 널 수 있겠음)</span> <span style="color:#dc2626">● 넘침</span> · 굵은 테두리 = 겹침 · 칸을 누르면 아래에 그 구역 작업이 나와요</div></div>';
   h += _bsRounds(dt);
@@ -1067,12 +1071,51 @@ function dBsZone(){
 function bsZoneEdit(){
   var z = _bsZones(), h = '<h3 style="margin:0 0 6px">⚙️ 구역 · 최대 두름 <button class="btn" style="background:#475569;float:right" onclick="closePopup()">닫기</button></h3><div class="mut" style="font-size:12px;margin-bottom:8px">' + BS.cur + ' 시즌 구역. 이름은 작업 위치와 같게 (띄어쓰기는 상관없어요)</div><div id="bzList">';
   z.forEach(function(x){ h += _bsZoneRow(x.nm, x.cap); });
+  var miss = []; _bsMap().forEach(function(m){ if(m[1] && !z.some(function(x){ return _bsZK(x.nm) === _bsZK(m[1]); }) && miss.indexOf(m[1]) < 0) miss.push(m[1]); });
+  if(miss.length){ h += '<div style="margin:8px 0 4px;font-size:12.5px;font-weight:800;color:#a16207">▼ 배치도에 있는데 두름수가 없는 곳 — 최대 두름 넣고 저장하세요 (비워 두면 빠져요)</div>'; miss.forEach(function(nm){ h += _bsZoneRow(nm, ""); }); }
   h += '</div>' + _bsB("#0e7490", "+ 구역 추가", "document.getElementById('bzList').insertAdjacentHTML('beforeend',_bsZoneRow('',0))") + '<div style="text-align:right;margin-top:12px">' + '<span style="display:inline-flex;gap:6px">' + _bsB("#475569", "닫기", "closePopup()", "padding:9px 18px;font-size:14px") + _bsB("#16a34a", "💾 저장", "bsZoneSave()", "padding:9px 24px") + '</span>' + '</div>';
   openPopup('<div style="max-height:80vh;overflow:auto">' + h + '</div>', 460);
 }
 function _bsZoneRow(nm, cap){ return '<div class="bzRow" style="display:flex;gap:6px;margin-bottom:5px"><input class="bzN" value="' + esc(nm) + '" placeholder="구역 이름" style="flex:2;padding:6px;border:1px solid #cbd5e1;border-radius:5px"><input class="bzC" type="number" value="' + esc(cap) + '" placeholder="최대 두름" style="flex:1;padding:6px;border:1px solid #cbd5e1;border-radius:5px"><button class="btn" style="background:#dc2626;color:#fff" onclick="this.parentNode.remove()">✕</button></div>'; }
+// ── 배치도 칸 위치 고치기 ── 칸 누르고 화살표로 옮기기/늘리기
+function bsMapEdit(){ BS.me = { L: _bsMap().map(function(m){ return m.slice(); }), sel: 0 }; openPopup('<div id="bmBox"></div>', 760); _bsMeDraw(); }
+function _bsMeDraw(){
+  var M = BS.me, L = M.L, el = document.getElementById("bmBox"); if(!el) return;
+  var MC = Math.max(9, Math.max.apply(null, L.map(function(m){ return (+m[3] || 1) + (+m[5] || 1) - 1; }).concat([1])));
+  var h = '<h3 style="margin:0 0 6px">🧱 배치도 칸 위치 고치기</h3><div class="mut" style="font-size:12px;margin-bottom:8px">① 아래 그림에서 칸을 누르세요 ② 화살표로 옮기고, 넓게·좁게로 크기를 바꿔요. 모든 시즌에 같이 적용돼요.</div>';
+  h += '<div style="overflow-x:auto;margin-bottom:8px"><div style="display:grid;grid-template-columns:repeat(' + MC + ',minmax(60px,1fr));grid-auto-rows:42px;gap:3px;min-width:' + (MC * 62) + 'px">';
+  L.forEach(function(m, i){ var on = i === M.sel;
+    h += '<div onclick="BS.me.sel=' + i + ';_bsMeDraw()" style="grid-row:' + m[2] + '/span ' + m[4] + ';grid-column:' + m[3] + '/span ' + m[5] + ';cursor:pointer;border-radius:5px;font-size:11.5px;display:flex;align-items:center;justify-content:center;text-align:center;padding:2px;' + (on ? 'background:#b45309;color:#fff;font-weight:800;border:2px solid #0f172a' : m[1] ? 'background:#fff;border:2px solid #16a34a;font-weight:700' : 'background:#f1f5f9;color:#64748b;border:1px dashed #94a3b8') + '">' + esc(m[0]) + '</div>'; });
+  h += '</div></div>';
+  var m = L[M.sel];
+  if(m){
+    var bt = function(t, f, c){ return _bsB(c || "#0e7490", t, f, "padding:6px 10px"); };
+    h += '<div class="card" style="padding:10px;border:2px solid #b45309">';
+    h += '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><b>칸 이름</b><input value="' + esc(m[0]) + '" oninput="BS.me.L[BS.me.sel][0]=this.value" onchange="_bsMeDraw()" style="flex:1;min-width:120px;padding:6px;border:1px solid #cbd5e1;border-radius:5px">';
+    h += '<label style="font-size:13px;font-weight:700;white-space:nowrap"><input type="checkbox"' + (m[1] ? ' checked' : '') + ' onchange="_bsMeZone(this.checked)"> 굴비 거는 곳 (두름수 있음)</label></div>';
+    h += '<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center">';
+    h += '<span><b style="font-size:12.5px">옮기기</b> ' + bt("◀", "_bsMeMv(0,-1)") + ' ' + bt("▲", "_bsMeMv(-1,0)") + ' ' + bt("▼", "_bsMeMv(1,0)") + ' ' + bt("▶", "_bsMeMv(0,1)") + '</span>';
+    h += '<span><b style="font-size:12.5px">가로 ' + m[5] + '칸</b> ' + bt("좁게", "_bsMeSz(0,-1)", "#475569") + ' ' + bt("넓게", "_bsMeSz(0,1)") + '</span>';
+    h += '<span><b style="font-size:12.5px">세로 ' + m[4] + '줄</b> ' + bt("짧게", "_bsMeSz(-1,0)", "#475569") + ' ' + bt("길게", "_bsMeSz(1,0)") + '</span>';
+    h += '<span style="margin-left:auto">' + bt("✕ 이 칸 빼기", "_bsMeDel()", "#dc2626") + '</span></div>';
+    if(m[1] && _bsZK(m[1]) !== _bsZK(m[0])) h += '<div class="mut" style="font-size:12px;margin-top:6px">구역 이름: ' + esc(m[1]) + ' (작업 위치·두름수는 이 이름으로 맞춰요)</div>';
+    h += '</div>';
+  }
+  h += '<div style="display:flex;gap:6px;margin-top:10px;align-items:center">' + _bsB("#0e7490", "＋ 칸 추가", "_bsMeAdd()") + _bsB("#64748b", "처음 모양으로", "BS.me.L=BS_MAP.map(function(m){return m.slice();});BS.me.sel=0;_bsMeDraw()") + '<span style="margin-left:auto;display:inline-flex;gap:6px">' + _bsB("#475569", "닫기", "closePopup()", "padding:9px 18px;font-size:14px") + _bsB("#16a34a", "💾 저장", "bsMapSave()", "padding:9px 24px") + '</span></div>';
+  el.innerHTML = h;
+}
+function _bsMeMv(dr, dc){ var m = BS.me.L[BS.me.sel]; if(!m) return; m[2] = Math.max(1, m[2] + dr); m[3] = Math.max(1, m[3] + dc); _bsMeDraw(); }
+function _bsMeSz(dr, dc){ var m = BS.me.L[BS.me.sel]; if(!m) return; m[4] = Math.max(1, m[4] + dr); m[5] = Math.max(1, m[5] + dc); _bsMeDraw(); }
+function _bsMeZone(on){ var m = BS.me.L[BS.me.sel]; if(!m) return; m[1] = on ? (m[1] || m[0]) : ""; _bsMeDraw(); }
+function _bsMeDel(){ var m = BS.me.L[BS.me.sel]; if(!m || !confirm("'" + m[0] + "' 칸을 배치도에서 뺄까요? (두름수·작업 기록은 그대로예요)")) return; BS.me.L.splice(BS.me.sel, 1); BS.me.sel = 0; _bsMeDraw(); }
+function _bsMeAdd(){ var L = BS.me.L, r = Math.max.apply(null, L.map(function(m){ return m[2] + m[4] - 1; }).concat([0])) + 1; L.push(["새 칸", "", r, 1, 1, 1]); BS.me.sel = L.length - 1; _bsMeDraw(); }
+function bsMapSave(){
+  var L = BS.me.L.filter(function(m){ return String(m[0]).trim(); }).map(function(m){ var n = String(m[0]).trim(); return [n, m[1] ? String(m[1]).trim() : "", +m[2] || 1, +m[3] || 1, +m[4] || 1, +m[5] || 1]; });
+  fbDb.ref("/main/BuseMap").set(L).then(function(){ BS.MAP = L; closePopup(); toast("배치도 저장했어요" + (_bsMeNoCap(L) ? " — 두름수 없는 곳은 ⚙️ 구역·최대 두름에서 넣어 주세요" : "")); draw(); }).catch(function(e){ toast("저장 실패: " + e.message, true); });
+}
+function _bsMeNoCap(L){ return L.some(function(m){ return m[1] && !_bsCap(m[1]); }); }
 function bsZoneSave(){
-  var z = Array.prototype.map.call(document.querySelectorAll(".bzRow"), function(r){ return { nm: r.querySelector(".bzN").value.trim(), cap: _bsN(r.querySelector(".bzC").value) }; }).filter(function(x){ return x.nm; });
+  var z = Array.prototype.map.call(document.querySelectorAll(".bzRow"), function(r){ return { nm: r.querySelector(".bzN").value.trim(), cap: _bsN(r.querySelector(".bzC").value) }; }).filter(function(x){ return x.nm && x.cap > 0; });
   _bsRef("zones").set(z).then(function(){ BS.ALL[BS.cur].zones = z; closePopup(); toast("구역 저장했어요"); draw(); }).catch(function(e){ toast("저장 실패: " + e.message, true); });
 }
 
