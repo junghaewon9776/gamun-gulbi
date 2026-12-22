@@ -653,9 +653,46 @@ function bsWorkSave(id){
   ref.set(v).then(function(){ hideLoading(); var S = BS.ALL[BS.cur]; S.work = S.work || {}; S.work[key] = v; closePopup(); toast(v.hold ? "저장했어요 — 🧊 보류" : "저장했어요 — 걷는 날 " + _bsMD(v.walkA || _bsAdd(v.dry, v.dur))); draw(); })
     .catch(function(e){ hideLoading(); toast("저장 실패: " + e.message, true); });
 }
+// 🗑 작업 삭제 — 그냥 삭제 / 뒤 작업들이 한 칸씩 앞 자리(해동일·건조일·건조장)로 당겨오기
+var BS_SLOT = ["thaw", "dry", "loc", "locs"];   // 일정 자리 = 날짜·건조장. 나머지(품목·수량·기간…)는 작업 내용이라 따라 올라감
+function _bsShiftPlan(id){
+  var R = _bsWork().filter(function(r){ return !r.hold; }), i = -1, W = _bsS().work;
+  R.forEach(function(r, k){ if(r.id === id) i = k; });
+  if(i < 0) return [];
+  var out = [];
+  for(var k = i + 1; k < R.length; k++){
+    var from = W[R[k - 1].id], to = W[R[k].id], o = {};
+    BS_SLOT.forEach(function(f){ o[f] = from[f] == null ? null : JSON.parse(JSON.stringify(from[f])); });
+    out.push({ id: R[k].id, w: to, slot: o });
+  }
+  return out;
+}
 function bsWorkDel(id){
-  var w = _bsS().work[id]; if(!confirm(_bsMS(w.thaw) + " 해동 " + w.item + " " + w.qty + "개 작업을 지울까요?")) return;
-  _bsRef("work/" + id).remove().then(function(){ delete BS.ALL[BS.cur].work[id]; closePopup(); toast("지웠어요"); draw(); });
+  var w = _bsS().work[id], P = _bsShiftPlan(id), t = _bsToday();
+  var h = '<div style="font-size:17px;font-weight:800;margin-bottom:8px">🗑 작업 지우기</div>';
+  h += '<div style="padding:10px;background:#fef2f2;border:1px solid #fecaca;border-radius:8px;margin-bottom:10px">' + _bsDH(w.thaw) + ' 해동 · <b>' + esc(_bsLbl(w.item)) + ' ' + esc(w.qty) + '개</b> · ' + esc(_bsLocTxt(Object.assign({ doo: _bsDoo(w.item, _bsQE(w)) }, w))) + '</div>';
+  if(P.length){
+    var started = P.filter(function(p){ return p.w.thaw && p.w.thaw <= t; }).length;
+    h += '<div style="font-size:14px;margin-bottom:6px"><b>앞당기기</b>를 고르면 뒤 작업 <b>' + P.length + '건</b>이 한 칸씩 올라가서, 바로 앞 작업의 <b>해동일·건조일·건조장 자리</b>를 받아요. (품목·수량·건조 기간은 그대로, 맨 끝 자리 하나가 비어요)</div>';
+    if(started) h += '<div style="font-size:13px;color:#dc2626;font-weight:700;margin-bottom:6px">⚠️ 이미 해동 시작한 작업 ' + started + '건도 날짜가 바뀌어요 — 확인하세요</div>';
+    h += '<div style="max-height:260px;overflow:auto;border:1px solid #e2e8f0;border-radius:8px"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><tr style="background:#f1f5f9"><th style="padding:5px">작업</th><th>해동일</th><th>건조일</th><th>건조장</th></tr>';
+    P.forEach(function(p){
+      var a = p.w, b = p.slot, la = a.loc || "", lb = b.loc || "";
+      var c = function(x, y, f){ return x === y ? '<td style="padding:4px;color:#64748b">' + f(x) + '</td>' : '<td style="padding:4px"><span style="color:#94a3b8;text-decoration:line-through">' + f(x) + '</span><br><b style="color:#0e7490">→ ' + f(y) + '</b></td>'; };
+      h += '<tr style="border-top:1px solid #e2e8f0"><td style="padding:4px">' + esc(_bsLbl(a.item)) + ' ' + esc(a.qty) + '개</td>' + c(a.thaw || "", b.thaw || "", _bsMS) + c(a.dry || "", b.dry || "", _bsMS) + c(la, lb, esc) + '</tr>';
+    });
+    h += '</table></div>';
+  } else h += '<div style="font-size:14px;color:#475569">뒤에 이어지는 작업이 없어서 그냥 지우면 돼요.</div>';
+  h += '<div style="display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap;margin-top:12px">' + _bsB("#475569", "닫기", "closePopup()", "padding:9px 18px;font-size:14px") + _bsB("#dc2626", "🗑 그냥 삭제만", "bsWorkDelGo('" + id + "',0)", "padding:9px 18px;font-size:14px") + (P.length ? _bsB("#0e7490", "⬆ 지우고 뒤 일정 앞당기기", "bsWorkDelGo('" + id + "',1)", "padding:9px 18px;font-size:14px") : "") + '</div>';
+  openPopup(h, 620);
+}
+function bsWorkDelGo(id, shift){
+  var P = shift ? _bsShiftPlan(id) : [], up = {}, W = _bsS().work, nw = {};
+  up["work/" + id] = null;
+  P.forEach(function(p){ var x = Object.assign({}, p.w); BS_SLOT.forEach(function(f){ if(p.slot[f] == null) delete x[f]; else x[f] = p.slot[f]; }); nw[p.id] = x; up["work/" + p.id] = x; });
+  showLoading("지우는 중...");
+  _bsRef().update(up).then(function(){ hideLoading(); delete W[id]; Object.keys(nw).forEach(function(k){ W[k] = nw[k]; }); closePopup(); toast(shift ? "지우고 뒤 작업 " + P.length + "건을 앞당겼어요" : "지웠어요"); draw(); })
+    .catch(function(e){ hideLoading(); toast("실패: " + e.message, true); });
 }
 
 // ════════ 📦 원료 입고·재고 ════════
