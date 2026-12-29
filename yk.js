@@ -143,9 +143,9 @@ function ykOpen(id){ YK.ed = { id: id, w: JSON.parse(JSON.stringify(_ykS().works
 // ── 작업 편집 화면 ──
 function _ykIn(v, on, ex){ return '<input value="' + esc(v == null ? "" : v) + '" oninput="' + on + '" ' + (ex || "") + ' style="width:100%;padding:5px 6px;border:1px solid #cbd5e1;border-radius:5px;box-sizing:border-box">'; }
 function _ykEditor(){
+  if(YK.ed.base == null) YK.ed.base = _ykSnap(YK.ed.w);   // 연 때 모습 — 바뀐 게 있을 때만 목록 갈 때 물어봄
   var E = YK.ed, w = E.w, S = _ykS(), can = _ykCan(), items = Object.keys(S.items || {}).map(function(k){ return S.items[k].nm; }), mats = Object.keys(S.mats || {}).map(function(k){ return S.mats[k].nm; });
-  var people = Object.keys(S.people || {}).filter(function(n){ return w.ws.indexOf(n) < 0; }).sort(function(a, b){ return ((S.people[a].on !== false) ? 0 : 1) - ((S.people[b].on !== false) ? 0 : 1) || a.localeCompare(b); });
-  var h = '<div class="card" style="margin-bottom:10px"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><div>' + _bsB("#475569", "← 목록", "if(confirm('저장 안 한 내용은 사라져요. 목록으로 갈까요?')){YK.ed=null;draw()}") + ' <strong style="font-size:17px;margin-left:6px">🪢 ' + (E.id ? "엮거리 작업" : "새 엮거리 작업") + '</strong> <span style="font-size:15px;font-weight:900;color:#b45309;margin-left:6px" id="ykLot">' + esc(_ykLot(w.dt)) + '</span></div>';
+  var h = '<div class="card" style="margin-bottom:10px"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><div>' + _bsB("#475569", "← 목록", "ykToList()") + ' <strong style="font-size:17px;margin-left:6px">🪢 ' + (E.id ? "엮거리 작업" : "새 엮거리 작업") + '</strong> <span style="font-size:15px;font-weight:900;color:#b45309;margin-left:6px" id="ykLot">' + esc(_ykLot(w.dt)) + '</span></div>';
   h += '<div style="display:flex;gap:6px;flex-wrap:wrap">' + _bsB("#0e7490", "🖨 전표", "ykPrintSlip()", _ykSB()) + _bsB("#7c3aed", "🏷 라벨", "ykPrintLabel()", _ykSB()) + _bsB("#475569", "🖨 작업현황표", "ykPrintSheet()", _ykSB()) + _bsB("#b45309", "📊 원가분석표", "ykPrintAnal()", _ykSB()) + _bsB("#475569", "🖨 생산작업일지", "ykPrintProd()", _ykSB()) + (YK.ed && YK.ed.id ? _ykPxBtn(YK.ed.id, YK.ed.w) : "") + (can ? _bsB("#16a34a", "💾 저장", "ykSave()", "padding:8px 20px") : "") + '</div></div></div>';
   if(!E.id && can) h += '<div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin:-4px 0 10px;font-size:12.5px"><span style="color:#64748b;font-weight:700">🧹 비우기</span>' + [["all", "전체 초기화"]].map(function(o){ return '<button class="btn" onclick="ykReset(\'' + o[0] + '\')" style="padding:3px 9px;font-size:12px;font-weight:800;background:' + (o[0] === "all" ? "#dc2626" : "#475569") + ';color:#fff">' + o[1] + '</button>'; }).join("") + '<span class="mut" style="font-size:11.5px">지난 작업에서 불러온 걸 지워요</span></div>';
   // 기본 · 원료
@@ -162,7 +162,7 @@ function _ykEditor(){
   h += '</table>' + _bsB("#b45309", "+ 원료 줄", "YK.ed.w.mats.push({nm:'',qty:'',price:''});draw()", "padding:4px 10px;margin-top:4px") + ' ' + _bsB("#475569", "↩ 원료·품명 지난 작업 그대로", "ykLastNames()", "padding:4px 10px;margin-top:4px") + '</div>';
   }
   // 이모 × 품명 표
-  h += '<div class="card" style="margin-bottom:10px;padding:10px 0 0"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;padding:0 12px 8px"><span style="display:inline-flex;gap:5px;align-items:center;flex-wrap:wrap"><b>👵 이모들 × 품명 (두름)</b>' + _ykRsB("item") + _ykRsB("ws") + '</span><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><select onchange="ykAddWorker(this)" style="min-width:150px;padding:7px 8px;font-size:14px;font-weight:700;border:2px solid #0e7490;border-radius:8px;background:#ecfeff;color:#0e7490;cursor:pointer"><option value="">👵 이모 넣기 ▾</option>' + people.map(function(n){ return '<option value="' + esc(n) + '">' + ((S.people[n] || {}).on !== false ? "📌 " : "") + esc(n) + '</option>'; }).join("") + '<option value="__new">➕ 새 이모 추가…</option></select>' + _bsB("#7c3aed", "📌 고정 이모로", "ykWsSet('fix')", "padding:5px 10px") + _bsB("#475569", "↩ 지난 작업 이모", "ykWsSet('last')", "padding:5px 10px") + '</div></div>';
+  h += '<div class="card" style="margin-bottom:10px;padding:10px 0 0"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;padding:0 12px 8px"><span style="display:inline-flex;gap:5px;align-items:center;flex-wrap:wrap"><b>👵 이모들 × 품명 (두름)</b>' + _ykRsB("item") + _ykRsB("ws") + '</span><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' + _ykCb("wsadd", "", "ykAddWorker(V)", "🔍 이모 넣기 (이름 검색)", "width:" + (_ykMob() ? "100%" : "210px") + ";padding:7px 8px;font-size:" + (_ykMob() ? 16 : 14) + "px;font-weight:700;border:2px solid #0e7490;border-radius:8px;background:#ecfeff;color:#0e7490", "ykWsAdd") + _bsB("#7c3aed", "📌 고정 이모로", "ykWsSet('fix')", "padding:5px 10px") + _bsB("#475569", "↩ 지난 작업 이모", "ykWsSet('last')", "padding:5px 10px") + '</div></div>';
   if(!_ykMob()) h += _ykPcTog();
   if(_ykMob()) h += _ykEdMob2(w); else if(_ykPcSheet()) h += (_ykCan() ? _ykQBar(w, true) : "") + _ykQGrid(w, true); else {
   h += '<div style="overflow-x:auto"><table style="border-collapse:collapse;font-size:13px;min-width:100%"><thead><tr style="background:#fff7ed"><th style="padding:5px;text-align:left;min-width:120px;position:sticky;left:0;background:#fff7ed;z-index:1">품명</th><th style="padding:5px">굴비/부세</th>';
@@ -189,7 +189,29 @@ function _ykEditor(){
   return h;
 }
 function _ykCell(i, j, v){ var r = YK.ed.w.rows[i], n = YK.ed.w.ws[j]; r.c = r.c || {}; if(v === "" || !_bsN(v)) delete r.c[n]; else r.c[n] = _bsN(v); _ykRecalc(); }
-function ykAddWorker(el){ var n = (el.value || "").trim(); el.value = ""; if(!n) return; if(n === "__new"){ n = (prompt("새 이모 이름 (별명)") || "").trim(); if(!n) return; } if(/[.#$\[\]\/]/.test(n)) return toast("이름에 . # $ [ ] / 는 못 써요", true); if(YK.ed.w.ws.indexOf(n) >= 0) return toast("이미 있어요", true); YK.ed.w.ws.push(n); draw(); }
+function ykAddWorker(v){
+  var el = document.getElementById("ykWsAdd"), q = el ? String(el.value || "").trim() : "", n = String(v || "").trim();
+  if(n === "__new") n = (prompt("새 이모 이름 (별명)", q) || "").trim();
+  else if(n && !(_ykS().people || {})[n] && YK.ed.w.ws.indexOf(n) < 0 && !confirm("「" + n + "」 새 이모로 넣을까요?")) n = "";
+  if(el){ el.value = ""; el.setAttribute("data-cb0", ""); }
+  if(!n) return;
+  if(/[.#$\[\]\/]/.test(n)) return toast("이름에 . # $ [ ] / 는 못 써요", true);
+  if(YK.ed.w.ws.indexOf(n) >= 0) return toast("이미 있어요", true);
+  YK.ed.w.ws.push(n);
+  var y = window.scrollY; draw(); scrollTo(0, y);
+  if(!_ykMob()) setTimeout(function(){ var e = document.getElementById("ykWsAdd"); if(e) e.focus({ preventScroll: true }); }, 30);   // 이어서 다음 이모
+}
+// 저장한 뒤로 바뀐 게 있나 — 빈칸·숫자/글자 차이는 같은 것으로 봄
+function _ykSnap(w){
+  var x = JSON.parse(JSON.stringify(w || {})); ["upAt", "upBy", "pxDt"].forEach(function(k){ delete x[k]; });
+  x.rate = _ykRate(w); ["labor", "misc"].forEach(function(k){ if(x[k] !== "" && x[k] != null) x[k] = _bsN(x[k]); });
+  x.mats = (x.mats || []).filter(function(m){ return String(m.nm || "").trim() || _bsN(m.qty); }).map(function(m){ return { nm: String(m.nm || "").trim(), qty: _bsN(m.qty), price: m.price === "" || m.price == null ? "" : _bsN(m.price) }; });
+  x.rows = (x.rows || []).filter(function(r){ return String(r.item || "").trim() || Object.keys(r.c || {}).length; }).map(function(r){ var o = JSON.parse(JSON.stringify(r)); o.item = String(r.item || "").trim(); o.kind = _ykRK(r); return o; });
+  var st = function(v){ if(v == null || v === "") return ""; if(Array.isArray(v)) return v.length ? "[" + v.map(st).join(",") + "]" : ""; if(typeof v === "object"){ var o = Object.keys(v).sort().map(function(k){ var t = st(v[k]); return t === "" ? "" : JSON.stringify(k) + ":" + t; }).filter(Boolean); return o.length ? "{" + o.join(",") + "}" : ""; } return JSON.stringify(String(v)); };
+  return st(x);
+}
+function _ykDirty(){ var E = YK.ed; if(!E || !_ykCan()) return false; var q = document.getElementById("ykQq"); return !!(q && _bsN(q.value)) || (E.base != null && _ykSnap(E.w) !== E.base); }
+function ykToList(){ if(_ykDirty() && !confirm("아직 저장 안 한 내용이 있어요.\n저장하지 않고 목록으로 갈까요?\n\n(저장하려면 취소를 누르고 💾 저장)")) return; YK.ed = null; draw(); }
 function ykDelWorker(j){ var n = YK.ed.w.ws[j], has = YK.ed.w.rows.some(function(r){ return (r.c || {})[n]; }); if(has && !confirm(n + " 칸에 적은 두름이 있어요. 빼면 같이 지워져요. 뺄까요?")) return; YK.ed.w.ws.splice(j, 1); YK.ed.w.rows.forEach(function(r){ if(r.c) delete r.c[n]; }); draw(); }
 function _ykRecalc(){
   if(!YK.ed) return; var w = YK.ed.w, c = _ykCalc(w), $ = function(id){ return document.getElementById(id); }, T = function(id, v){ var e = $(id); if(e) e.innerHTML = v; };
@@ -221,14 +243,14 @@ function ykSave(){
   w.rate = _ykRate(w);
   ["labor", "misc"].forEach(function(k){ if(w[k] !== "" && w[k] != null) w[k] = _bsN(w[k]); });   // 콤마 붙은 글자 → 숫자로 저장
   w.mats = w.mats.filter(function(m){ return String(m.nm).trim() || _bsN(m.qty); }).map(function(m){ return { nm: String(m.nm).trim(), qty: _bsN(m.qty), price: m.price === "" || m.price == null ? "" : _bsN(m.price) }; });
-  w.rows = w.rows.filter(function(r){ return String(r.item).trim() || Object.keys(r.c || {}).length; }).map(function(r){ return { item: String(r.item).trim(), kind: _ykRK(r), c: r.c || {} }; });
+  w.rows = w.rows.filter(function(r){ return String(r.item).trim() || Object.keys(r.c || {}).length; }).map(function(r){ var o = { item: String(r.item).trim(), kind: _ykRK(r), c: r.c || {} }; if(String(r.real == null ? "" : r.real).trim() !== "") o.real = r.real; return o; });
   if(w.rows.some(function(r){ return !r.item; })) return toast("품명이 빈 줄이 있어요", true);
   if(_ykUnregPop(w)) return;
   w.upAt = new Date().toISOString(); w.upBy = CID || "";
   var ref = E.id ? _ykRef("works/" + E.id) : _ykRef("works").push(), key = E.id || ref.key, up = {}; up["works/" + key] = w;
   w.ws.forEach(function(n, i){ if(!((_ykS().people || {})[n])) up["people/" + n] = { on: false, ord: i }; else up["people/" + n + "/ord"] = i; });
   showLoading("저장 중...");
-  _ykRef().update(_bsClean ? _bsClean(up) : up).then(function(){ hideLoading(); YK.D.works = YK.D.works || {}; YK.D.works[key] = w; YK.D.people = YK.D.people || {}; Object.keys(up).forEach(function(p){ var a = p.split("/"); if(a[0] !== "people") return; if(a[2] === "ord"){ YK.D.people[a[1]] = YK.D.people[a[1]] || {}; YK.D.people[a[1]].ord = up[p]; } else YK.D.people[a[1]] = up[p]; }); YK.ed.id = key; toast("저장했어요 — " + _ykLot(w.dt)); draw(); })
+  _ykRef().update(_bsClean ? _bsClean(up) : up).then(function(){ hideLoading(); YK.D.works = YK.D.works || {}; YK.D.works[key] = w; YK.D.people = YK.D.people || {}; Object.keys(up).forEach(function(p){ var a = p.split("/"); if(a[0] !== "people") return; if(a[2] === "ord"){ YK.D.people[a[1]] = YK.D.people[a[1]] || {}; YK.D.people[a[1]].ord = up[p]; } else YK.D.people[a[1]] = up[p]; }); YK.ed.id = key; YK.ed.base = _ykSnap(w); toast("저장했어요 — " + _ykLot(w.dt)); draw(); })
     .catch(function(e){ hideLoading(); toast("저장 실패: " + e.message, true); });
 }
 function ykDel(){ var E = YK.ed; if(!confirm(E.w.dt + " 작업을 지울까요? (이모 정산 금액도 같이 빠져요)")) return; _ykRef("works/" + E.id).remove().then(function(){ delete YK.D.works[E.id]; YK.ed = null; toast("지웠어요"); draw(); }); }
@@ -1360,6 +1382,9 @@ function _ykCbOpts(kind){
     var ks = Object.keys(P); ws.forEach(function(n){ if(ks.indexOf(n) < 0) ks.push(n); });
     ks.sort(function(a, b){ var fa = ws.indexOf(a) >= 0 ? 0 : (P[a] && P[a].on !== false) ? 1 : 2, fb = ws.indexOf(b) >= 0 ? 0 : (P[b] && P[b].on !== false) ? 1 : 2; return fa - fb || a.localeCompare(b); });
     ks.forEach(function(n){ L.push({ v: n, lb: (ws.indexOf(n) >= 0 ? "✔ " : "") + n }); }); L.push({ v: "__new", lb: "➕ 새 이모 추가…" }); return L; }
+  if(kind === "wsadd"){ var P2 = S.people || {}, has = (YK.ed && YK.ed.w.ws) || [];   // 아직 표에 없는 이모만
+    Object.keys(P2).filter(function(n){ return has.indexOf(n) < 0; }).sort(function(a, b){ return ((P2[a].on !== false) ? 0 : 1) - ((P2[b].on !== false) ? 0 : 1) || a.localeCompare(b); }).forEach(function(n){ L.push({ v: n, lb: (P2[n].on !== false ? "📌 " : "") + n }); });
+    L.push({ v: "__new", lb: "➕ 새 이모 추가…" }); return L; }
   var isI = kind === "item", T = isI ? S.items || {} : S.mats || {};
   (isI ? _ykItemKeys() : _ykMatKeys()).forEach(function(k){ var x = T[k], nm = x.nm || k; L.push({ v: nm, lb: nm, sub: isI ? (x.kind ? x.kind + " · " : "") + (x.mi ? x.mi + "미" : "") + (x.box ? " · " + x.box + "두름/박스" : "") : (x.mi ? x.mi + "마리/짝" : "") }); });
   L.push({ v: "__new", lb: isI ? "➕ 새 품명 추가…" : "➕ 새 원료 추가…" }); return L;
@@ -1388,7 +1413,7 @@ function _ykCbKey(ev, el){
   if(ev.key === "ArrowDown" || ev.key === "ArrowUp"){ ev.preventDefault(); var n = C.L.length; if(!n) return; C.hi = ((C.hi < 0 ? (ev.key === "ArrowDown" ? -1 : 0) : C.hi) + (ev.key === "ArrowDown" ? 1 : -1) + n) % n; _ykCbDraw(); }
   else if(ev.key === "Enter"){ ev.preventDefault(); var i = C.hi >= 0 ? C.hi : 0, q = String(el.value || "").trim(), ex = C.L.filter(function(o){ return o.v === q; })[0];
     if(ex) return _ykCbPick(C.L.indexOf(ex)); if(C.L.length && (C.hi >= 0 || C.L[0].v !== "__new")) return _ykCbPick(i);
-    if(el.getAttribute("data-cbk") === "ppl" && q) return _ykCbDo(el, q); }
+    if(/^(ppl|wsadd)$/.test(el.getAttribute("data-cbk")) && q) return _ykCbDo(el, q); }
   else if(ev.key === "Escape"){ el.value = el.getAttribute("data-cb0") || ""; _ykCbClose(); el.blur(); }
 }
 function _ykCbPick(i){ var C = _YKCB; if(!C) return; var o = C.L[i], el = C.el; if(!o) return; _ykCbClose(); if(o.v !== "__new") el.value = o.v; _ykCbDo(el, o.v); }
@@ -1397,6 +1422,7 @@ function _ykCbClose(){ var d = document.getElementById("ykCbL"); if(d) d.style.d
 function _ykCbBlur(el){ setTimeout(function(){ if(_YKCB && _YKCB.el === el) _ykCbClose();
   var v = String(el.value || "").trim(), v0 = el.getAttribute("data-cb0") || "", k = el.getAttribute("data-cbk");
   if(v === v0) return;
+  if(k === "wsadd"){ el.value = ""; return; }   // 고르지 않고 나가면 비움
   if(k === "ppl"){ if(YK.ed) YK.ed.qn = v; return; }   // 이모는 새 이름도 OK (넣을 때 확인)
   var hit = _ykCbOpts(k).filter(function(o){ return o.v !== "__new" && o.v === v; })[0];
   if(hit) return _ykCbDo(el, v);
