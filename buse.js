@@ -5,6 +5,7 @@
 //                         ord:{id:{dt,item,qty,note}}(발주), sale:{id:{dt,item,qty,to,note}}(판매 — 작업 안 하고 원료째 다른 곳에 줌), items:{품목:{nm,kg,order(엑셀에서 온 발주),real}}, zones:[{nm,cap}] }
 //   품목 = 미수 + 상자 kg (같은 미수라도 kg 다르면 따로: '27미' 8.8kg / '27미·8_2kg' — DB 칸 이름에 점(.) 못 써서 _ · 화면엔 '27미 · 8.2kg') · 품명은 작업마다(건조 일수·kg 따라 달라짐 — 전에 쓴 품명 자동 채움)
 //   거래처 입고 양식(buse-in.html, 로그인 없음): /busePub/{시즌}/{id} 보내기만 → 직원이 확인하면 입고로 · 양식용 품목 목록 /busePubCfg
+//   발주 단가(상자당)는 맨 위 /busePrice/{시즌}/{ord:{발주id:원}, items:{품목:원 — 엑셀에서 온 발주}} 에 따로 — 규칙으로 super·admin 만 읽고 씀 (/main 은 직원도 읽음)
 //   계산: 두름 = 수량×미수÷10 · 걷는 날 = 건조일+건조기간 · 냉장고 재고 = 입고−작업(해동) · 거래처 남은 = 발주−입고
 //   작업(해동) = 원료 출고 → 일정만 적으면 재고에서 저절로 빠짐 (엑셀처럼 두 번 안 적음)
 // ============================================================================
@@ -80,6 +81,57 @@ function _bsSup(){
   Object.keys(S.inb || {}).forEach(function(i){ var x = S.inb[i]; g(x.from, x.item).inq += _bsN(x.qty); });
   return Object.keys(m).map(function(k){ var r = m[k]; r.left = r.order - r.inq; return r; }).sort(function(a, b){ return a.from.localeCompare(b.from) || _bsMi(a.k) - _bsMi(b.k) || a.k.localeCompare(b.k); });
 }
+// 💰 발주 단가·금액 (관리자만)
+function _bsBoss(){ return !!ME && (ME.r === "super" || ME.r === "admin"); }
+function _bsPrLoad(){
+  if(!_bsBoss() || BS.PR || BS.prLoading) return; BS.prLoading = true;
+  fbDb.ref("/busePrice").once("value").then(function(s){ BS.prLoading = false; BS.PR = s.val() || {}; if(/^bs/.test(CTAB)) draw(); })
+    .catch(function(e){ BS.prLoading = false; BS.PR = { __err: e.message || "오류" }; if(/^bs/.test(CTAB)) draw(); });
+}
+function _bsPrOn(){ return _bsBoss() && !!BS.PR && !BS.PR.__err; }
+// kind: ord(발주 id) | items(엑셀에서 온 발주 — 품목). 다른 버전에 따로 적은 게 없으면 복사해 온 시즌 단가
+function _bsPr(kind, id, sea){
+  if(!_bsPrOn()) return 0; sea = sea || BS.cur;
+  for(var i = 0; sea && i < 6; i++){ var v = ((BS.PR[sea] || {})[kind] || {})[id]; if(v != null) return _bsN(v); var S = (BS.ALL || {})[sea]; sea = S && S.ver ? (S.ver.from || S.ver.of) : ""; }
+  return 0;
+}
+// 단가 저장 (0·빈칸 = 지움)
+function _bsPrSet(kind, id, v){
+  var sea = BS.cur, n = _bsN(v), S = (BS.ALL || {})[sea], val = n > 0 ? n : (S && S.ver ? 0 : null);
+  return fbDb.ref("/busePrice/" + sea + "/" + kind + "/" + id).set(val).then(function(){ var P = BS.PR[sea] = BS.PR[sea] || {}; P[kind] = P[kind] || {}; if(val == null) delete P[kind][id]; else P[kind][id] = val; });
+}
+function bsPrCell(kind, id, el){
+  var n = _bsN(el.value); if(n < 0) return toast("단가를 확인해 주세요", true); if(n === _bsPr(kind, id)) return;
+  _bsPrSet(kind, id, n).then(function(){ var y = window.scrollY; toast("💰 단가 저장했어요"); setTimeout(function(){ var a = document.activeElement, f = a && a.getAttribute && a.getAttribute("data-pr"); draw(); scrollTo(0, y); if(f){ var e = document.querySelector('[data-pr="' + f + '"]'); if(e){ e.focus({ preventScroll: true }); e.select(); } } }, 0); })
+    .catch(function(e){ toast("단가 저장 실패: " + e.message, true); });
+}
+function _bsWon(n){ return Math.round(_bsN(n)).toLocaleString("ko-KR"); }
+// 억·만원으로 짧게
+function _bsMan(n){ n = Math.round(_bsN(n) / 10000); var a = Math.floor(n / 10000), b = n % 10000; return (a ? a.toLocaleString("ko-KR") + "억" + (b ? " " : "") : "") + (b || !a ? b.toLocaleString("ko-KR") + "만" : "") + "원"; }
+// 거래처+품목별 발주 금액·들어온 금액·들어올 금액 (단가 여러 개면 수량으로 평균)
+function _bsPay(){
+  var S = _bsS(), A = {}, K = {}, T = { ord: 0, inq: 0, left: 0, noN: 0, noQ: 0 }, add = function(f, k, q, p){ q = _bsN(q); if(!q) return; f = f || BS_NOFROM;
+    if(!p){ T.noN++; T.noQ += q; return; } T.ord += q * p;
+    [[A, f + "\u0001" + k], [K, k]].forEach(function(x){ var o = x[0][x[1]] || (x[0][x[1]] = { q: 0, amt: 0 }); o.q += q; o.amt += q * p; }); };
+  Object.keys(S.items || {}).forEach(function(k){ add("", k, S.items[k].order, _bsPr("items", k)); });
+  Object.keys(S.ord || {}).forEach(function(i){ var o = S.ord[i]; add(o.from, o.item, o.qty, _bsPr("ord", i)); });
+  var L = _bsSup(), by = {}, rows = {};
+  L.forEach(function(r){ var a = A[r.from + "\u0001" + r.k], k = K[r.k], p = a ? a.amt / a.q : k ? k.amt / k.q : 0; rows[r.from + "\u0001" + r.k] = { p: p, ord: a ? a.amt : 0, inq: r.inq * p, left: Math.max(0, r.left) * p }; (by[r.k] = by[r.k] || []).push(r); });
+  // 거래처를 다르게 적은 입고가 있으면(발주 없는 거래처로 들어옴) 그 품목은 품목 전체로 남은 양을 셈
+  Object.keys(by).forEach(function(k){ var R = by[k], z = function(r){ return rows[r.from + "\u0001" + r.k]; }; R.forEach(function(r){ T.inq += z(r).inq; });
+    if(R.some(function(r){ return !r.order && r.inq; }) && K[k]){ var o = 0, q = 0; R.forEach(function(r){ o += r.order; q += r.inq; }); T.left += Math.max(0, o - q) * K[k].amt / K[k].q; }
+    else R.forEach(function(r){ T.left += z(r).left; }); });
+  return { rows: rows, T: T, item: K };
+}
+function _bsPayBox(){
+  if(!_bsBoss()) return "";
+  if(BS.PR && BS.PR.__err) return '<div style="margin-top:8px;padding:8px 12px;background:#fef2f2;border-radius:8px;font-size:13px;color:#b91c1c">💰 발주 단가를 못 읽었어요 (' + esc(BS.PR.__err) + ') — 보안 규칙(busePrice) 게시가 필요해요</div>';
+  if(!BS.PR){ _bsPrLoad(); return '<div class="mut" style="margin-top:8px;font-size:12.5px">💰 단가 불러오는 중...</div>'; }
+  var T = _bsPay().T, box = function(lb, v, c, bg){ return '<div style="flex:1;min-width:150px;background:' + bg + ';border-radius:8px;padding:8px 12px"><div style="font-size:12.5px;color:#475569;font-weight:700">' + lb + '</div><div style="font-size:19px;font-weight:900;color:' + c + '">' + _bsMan(v) + '</div><div style="font-size:11.5px;color:#64748b">' + _bsWon(v) + '원</div></div>'; };
+  return '<div style="margin-top:8px;border:2px solid #b45309;border-radius:10px;padding:9px 10px"><div style="font-weight:900;color:#b45309;margin-bottom:6px">💰 발주 금액 <span style="font-size:11.5px;background:#475569;color:#fff;border-radius:8px;padding:1px 7px">🔒 관리자만 보임</span></div><div style="display:flex;gap:8px;flex-wrap:wrap">' + box("총 발주 금액", T.ord, "#111", "#fff7ed") + box("들어온 만큼", T.inq, "#16a34a", "#f0fdf4") + box("앞으로 들어올 것 (더 필요한 돈)", T.left, "#dc2626", "#fef2f2") + '</div>' +
+    (T.noN ? '<div style="margin-top:6px;font-size:13px;color:#b91c1c;font-weight:700">⚠️ 단가 안 적은 발주 ' + T.noN + '줄 (' + _bsW(T.noQ) + '개)은 총 발주 금액에서 빠져 있어요 — 아래 표 단가 칸에 바로 적으세요</div>' : '') + '</div>';
+}
+function _bsPrInp(kind, id){ var p = _bsPr(kind, id); return '<input type="text" inputmode="numeric" data-won data-pr="' + kind + ':' + esc(id) + '" value="' + (p ? _bsWon(p) : "") + '" placeholder="단가" onfocus="this.select()" onkeydown="if(event.key===\'Enter\')this.blur()" onchange="bsPrCell(\'' + kind + '\',\'' + esc(id) + '\',this)" style="width:88px;padding:4px 6px;text-align:right;border:1px solid ' + (p ? "#cbd5e1" : "#f59e0b") + ';border-radius:5px;background:' + (p ? "#fff" : "#fffbeb") + '">'; }
 function _bsFroms(){ var m = {}, S = _bsS(); ["ord", "inb"].forEach(function(n){ var o = S[n] || {}; Object.keys(o).forEach(function(i){ if(o[i].from) m[o[i].from] = 1; }); }); return Object.keys(m).sort(); }
 function _bsFromList(id){ return '<datalist id="' + id + '">' + _bsFroms().map(function(x){ return '<option value="' + esc(x) + '">'; }).join("") + '</datalist>'; }
 function _bsNms(){ var m = {}, W = _bsS().work || {}; Object.keys(W).forEach(function(i){ if(W[i].nm) m[W[i].nm] = 1; }); Object.keys(_bsS().items || {}).forEach(function(k){ var n = _bsS().items[k].nm; if(n) m[n] = 1; }); return Object.keys(m).sort(); }
@@ -757,6 +809,7 @@ function dBsStock(){
   var g = _bsGate(); if(g) return g;
   var can = _bsCan(), sm = _bsSummary(), led = _bsLedger();
   _bsAlertPop();
+  _bsPrLoad();
   var h = _bsHead("📦 원료 입고·재고", "발주 → 거래처에서 입고 → 작업(해동)은 작업 일정에서 저절로 빠져요") + _bsShortBox() + _bsPubBox() + _bsOrdBox() + _bsSlackBox();
   // 품목별 요약
   h += '<div class="card" style="padding:0;overflow:hidden;margin-bottom:10px"><div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;flex-wrap:wrap;gap:6px"><b>품목별 현황</b>' + (can ? _bsB("#0e7490", "+ 품목 추가", "bsItemEdit('')") : "") + '</div><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px;min-width:1000px"><thead><tr style="background:#ecfeff">';
@@ -1361,7 +1414,7 @@ function bsDelVer(){
   var v = BS.ALL[BS.cur].ver;
   if(!confirm("📑 " + (v.nm || BS.cur) + " 버전을 지울까요?\n(복사본만 지워지고 진짜 " + v.of + " 시즌은 그대로예요)")) return;
   var k = BS.cur;
-  fbDb.ref("/main/Buse/" + k).remove().then(function(){ delete BS.ALL[k]; BS.cur = BS.ALL[v.of] ? v.of : (_bsRealSeasons().slice(-1)[0] || ""); bsSeason(BS.cur); toast("지웠어요"); }).catch(function(e){ toast("지우기 실패: " + e.message, true); });
+  fbDb.ref("/main/Buse/" + k).remove().then(function(){ if(_bsPrOn() && BS.PR[k]) fbDb.ref("/busePrice/" + k).remove().then(function(){ delete BS.PR[k]; }).catch(function(){}); delete BS.ALL[k]; BS.cur = BS.ALL[v.of] ? v.of : (_bsRealSeasons().slice(-1)[0] || ""); bsSeason(BS.cur); toast("지웠어요"); }).catch(function(e){ toast("지우기 실패: " + e.message, true); });
 }
 
 // ── 📥 엑셀 (작업순서표 · 현황 · 품목 · 구역) ──
@@ -1378,15 +1431,16 @@ async function bsExcel(){
     ws.views = [{ state: "frozen", ySplit: 2 }];
     return ws;
   };
-  var W = _bsWork();
+  if(_bsBoss() && !BS.PR){ try { BS.PR = (await fbDb.ref("/busePrice").once("value")).val() || {}; } catch(e){ BS.PR = { __err: e.message }; } }
+  var W = _bsWork(), pK = _bsPrOn() ? _bsPay().item : null;   // 단가·금액 칸은 관리자가 받을 때만
   sheet("작업순서표", BS.cur + " 시즌 건조 작업 현황 (" + t + ")", ["해동일자", "건조일자", "품목", "상자kg", "품명", "수량", "두름수", "걷는일자", "걷는 순번", "건조기간", "D-Day", "작업라인(위치)", "비고"],
     W.map(function(r){ return [_bsMD(r.thaw), _bsMD(r.dry), _bsBase(r.item), _bsKg(r.item) || "", r.nm || "", _bsN(r.qty), r.doo, _bsMD(r.walk), r.seq, r.days, r.walk ? _bsDiff(r.walk, t) : "", _bsLocTxt(r), r.note || ""]; }), [15, 15, 10, 7, 12, 8, 9, 15, 8, 8, 7, 22, 20], [6, 7]);
   sheet("걷는순서", BS.cur + " 시즌 걷는 순번 순 (" + t + ")", ["걷는 순번", "걷는일자", "품목", "수량", "두름수", "해동일자", "건조일자", "건조기간", "작업라인(위치)"],
     W.slice().sort(function(a, b){ return a.seq - b.seq; }).map(function(r){ return [r.seq, r.walk, r.item, _bsN(r.qty), r.doo, r.thaw, r.dry, r.dur, _bsLocTxt(r)]; }), [8, 12, 10, 8, 9, 12, 12, 8, 22], [4, 5]);
   sheet("현황", BS.cur + " 시즌 원료 입출고 현황", ["일자", "품목", "상자kg", "가문 입고수량", "작업수량", "냉장고 재고수량", "거래처 남은 재고수량", "거래처", "비고"],
     _bsLedger().map(function(e){ var nt = e.t === "in" ? String(e.note || "").replace(e.from ? new RegExp("^" + e.from.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "( · )?") : /^$/, "") : (e.t === "sale" ? "판매 → " : "해동 ") + (e.note || ""); return [_bsMD(e.dt), _bsBase(e.item), _bsKg(e.item) || "", e.t === "in" ? e.qty : "", e.t !== "in" ? e.qty : "", e.fridge, e.t === "in" ? e.busan : "", e.from || "", nt]; }), [15, 10, 7, 12, 10, 13, 15, 16, 30], [4, 5, 6, 7]);
-  sheet("품목", BS.cur + " 시즌 품목별 현황", ["품목", "품명", "상자kg", "마리당 g", "총 발주", "입고", "거래처 남은", "작업", "작업 남은", "냉장고 재고", "실재고", "오차", "총 두름", "키로수"],
-    _bsSummary().map(function(r){ return [r.k, r.nm, r.kg, Math.round(r.gram), r.order, r.inq, r.busan, r.work, r.left, r.fridge, r.real === "" || r.real == null ? "" : _bsN(r.real), r.diff == null ? "" : r.diff, r.doo, r.kgTot]; }), [10, 12, 8, 9, 9, 9, 10, 9, 9, 11, 9, 8, 10, 11], [5, 6, 7, 8, 9, 10, 13, 14]);
+  sheet("품목", BS.cur + " 시즌 품목별 현황", ["품목", "품명", "상자kg", "마리당 g", "총 발주", "입고", "거래처 남은", "작업", "작업 남은", "냉장고 재고", "실재고", "오차", "총 두름", "키로수"].concat(pK ? ["발주 단가", "발주 금액"] : []),
+    _bsSummary().map(function(r){ return [r.k, r.nm, r.kg, Math.round(r.gram), r.order, r.inq, r.busan, r.work, r.left, r.fridge, r.real === "" || r.real == null ? "" : _bsN(r.real), r.diff == null ? "" : r.diff, r.doo, r.kgTot].concat(pK ? (pK[r.k] ? [Math.round(pK[r.k].amt / pK[r.k].q * 100) / 100, Math.round(pK[r.k].amt)] : ["", ""]) : []); }), [10, 12, 8, 9, 9, 9, 10, 9, 9, 11, 9, 8, 10, 11, 11, 14], [5, 6, 7, 8, 9, 10, 13, 14, 15, 16]);
   sheet("구역", BS.cur + " 시즌 건조장 구역 (" + t + " 기준)", ["구역", "두름 가능 수", "오늘 걸린 두름"], _bsZones().map(function(z){ return [z.nm, _bsN(z.cap), _bsOcc(z.nm, t).doo]; }), [16, 14, 14], [2, 3]);
   var buf = await wb.xlsx.writeBuffer(), a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })); a.download = BS.cur + "년 부세입출고작업현황표_" + t + ".xlsx";
@@ -1449,21 +1503,23 @@ function _bsGantt(sel, ovf){
 // ════════ 📝 발주 ════════
 function _bsOrdBox(){
   var S = _bsS(), O = S.ord || {}, ids = Object.keys(O).sort(function(a, b){ return String(O[b].dt).localeCompare(String(O[a].dt)); }), can = _bsCan();
-  var legacy = Object.keys(S.items || {}).filter(function(k){ return _bsN(S.items[k].order); });
+  var legacy = Object.keys(S.items || {}).filter(function(k){ return _bsN(S.items[k].order); }), pr = _bsPrOn();
+  var Pc = function(kind, id, q){ if(!pr) return ""; var p = _bsPr(kind, id), c = '<td style="padding:6px;border-bottom:1px solid #f1f5f9;text-align:right;white-space:nowrap;background:#fffbeb'; return c + '">' + (can ? _bsPrInp(kind, id) : (p ? _bsWon(p) : "")) + '</td>' + c + ';font-weight:800;color:#b45309">' + (p ? _bsWon(p * _bsN(q)) : "") + '</td>'; };
   var h = '<div class="card" style="margin-bottom:10px"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px"><b>📝 발주</b> <span class="mut" style="font-size:12px">몇 미를 몇 개 시켰는지 — 품목별 총 발주·거래처 남은에 바로 반영</span>' + (can ? _bsB("#7c3aed", "+ 발주 넣기", "bsOrdEdit('')", "padding:8px 16px") : "") + '</div>';
   if(!ids.length && !legacy.length) return h + '<div class="mut" style="padding:12px;text-align:center">아직 발주가 없어요</div></div>';
-  h += '<div style="overflow-x:auto;margin-top:8px"><table style="width:100%;border-collapse:collapse;font-size:13px;min-width:520px"><thead><tr style="background:#f5f3ff"><th style="padding:6px;text-align:left">발주일</th><th style="text-align:left">품목</th><th style="text-align:left">품명</th><th style="text-align:right">발주 수량</th><th style="text-align:right">두름</th><th style="text-align:left">거래처</th><th style="text-align:left">메모</th><th></th></tr></thead><tbody>';
+  h += _bsPayBox() + '<div style="overflow-x:auto;margin-top:8px"><table style="width:100%;border-collapse:collapse;font-size:13px;min-width:' + (pr ? 760 : 520) + 'px"><thead><tr style="background:#f5f3ff"><th style="padding:6px;text-align:left">발주일</th><th style="text-align:left">품목</th><th style="text-align:left">품명</th><th style="text-align:right">발주 수량</th><th style="text-align:right">두름</th>' + (pr ? '<th style="text-align:right">🔒 단가 (상자당)</th><th style="text-align:right;padding-right:6px">🔒 금액</th>' : '') + '<th style="text-align:left">거래처</th><th style="text-align:left">메모</th><th></th></tr></thead><tbody>';
   ids.forEach(function(id){ var o = O[id], it = (S.items || {})[o.item] || {};
-    h += '<tr><td style="padding:6px;border-bottom:1px solid #f1f5f9">' + _bsDH(o.dt || "") + '</td><td style="padding:6px;border-bottom:1px solid #f1f5f9;font-weight:800">' + esc(_bsLbl(o.item)) + '</td><td style="padding:6px;border-bottom:1px solid #f1f5f9">' + esc(it.nm || "") + '</td><td style="padding:6px;border-bottom:1px solid #f1f5f9;text-align:right"><b>' + _bsW(o.qty) + '</b></td><td style="padding:6px;border-bottom:1px solid #f1f5f9;text-align:right;color:#7c3aed;font-weight:700">' + _bsW(_bsDoo(o.item, o.qty)) + '</td><td style="padding:6px;border-bottom:1px solid #f1f5f9;font-size:12.5px">' + esc(o.from || "") + '</td><td style="padding:6px;border-bottom:1px solid #f1f5f9;font-size:12px;color:#475569">' + esc(o.note || "") + '</td><td style="padding:6px;border-bottom:1px solid #f1f5f9;text-align:center">' + (can ? _bsB("#2563eb", "수정", "bsOrdEdit('" + id + "')", "padding:3px 9px") : "") + '</td></tr>'; });
-  legacy.forEach(function(k){ h += '<tr style="color:#64748b"><td style="padding:6px;border-bottom:1px solid #f1f5f9">(엑셀)</td><td style="padding:6px;border-bottom:1px solid #f1f5f9;font-weight:800">' + esc(k) + '</td><td style="padding:6px;border-bottom:1px solid #f1f5f9">' + esc(S.items[k].nm || "") + '</td><td style="padding:6px;border-bottom:1px solid #f1f5f9;text-align:right">' + _bsW(S.items[k].order) + '</td><td style="padding:6px;border-bottom:1px solid #f1f5f9;text-align:right">' + _bsW(_bsDoo(k, S.items[k].order)) + '</td><td style="padding:6px;border-bottom:1px solid #f1f5f9"></td><td style="padding:6px;border-bottom:1px solid #f1f5f9;font-size:12px">엑셀에서 가져온 발주</td><td></td></tr>'; });
+    h += '<tr><td style="padding:6px;border-bottom:1px solid #f1f5f9">' + _bsDH(o.dt || "") + '</td><td style="padding:6px;border-bottom:1px solid #f1f5f9;font-weight:800">' + esc(_bsLbl(o.item)) + '</td><td style="padding:6px;border-bottom:1px solid #f1f5f9">' + esc(it.nm || "") + '</td><td style="padding:6px;border-bottom:1px solid #f1f5f9;text-align:right"><b>' + _bsW(o.qty) + '</b></td><td style="padding:6px;border-bottom:1px solid #f1f5f9;text-align:right;color:#7c3aed;font-weight:700">' + _bsW(_bsDoo(o.item, o.qty)) + '</td>' + Pc("ord", id, o.qty) + '<td style="padding:6px;border-bottom:1px solid #f1f5f9;font-size:12.5px">' + esc(o.from || "") + '</td><td style="padding:6px;border-bottom:1px solid #f1f5f9;font-size:12px;color:#475569">' + esc(o.note || "") + '</td><td style="padding:6px;border-bottom:1px solid #f1f5f9;text-align:center">' + (can ? _bsB("#2563eb", "수정", "bsOrdEdit('" + id + "')", "padding:3px 9px") : "") + '</td></tr>'; });
+  legacy.forEach(function(k){ h += '<tr style="color:#64748b"><td style="padding:6px;border-bottom:1px solid #f1f5f9">(엑셀)</td><td style="padding:6px;border-bottom:1px solid #f1f5f9;font-weight:800">' + esc(k) + '</td><td style="padding:6px;border-bottom:1px solid #f1f5f9">' + esc(S.items[k].nm || "") + '</td><td style="padding:6px;border-bottom:1px solid #f1f5f9;text-align:right">' + _bsW(S.items[k].order) + '</td><td style="padding:6px;border-bottom:1px solid #f1f5f9;text-align:right">' + _bsW(_bsDoo(k, S.items[k].order)) + '</td>' + Pc("items", k, S.items[k].order) + '<td style="padding:6px;border-bottom:1px solid #f1f5f9"></td><td style="padding:6px;border-bottom:1px solid #f1f5f9;font-size:12px">엑셀에서 가져온 발주</td><td></td></tr>'; });
   return h + '</tbody></table></div></div>' + _bsSupBox();
 }
 function _bsSupBox(){
-  var L = _bsSup(); if(!L.length) return "";
-  var h = '<div class="card" style="margin-bottom:10px"><b>🏢 거래처별 발주 · 입고</b> <span class="mut" style="font-size:12px">— 어느 업체에 몇 미·몇 kg 을 시켰고 얼마나 들어왔는지</span><div style="overflow-x:auto;margin-top:8px"><table style="width:100%;border-collapse:collapse;font-size:13px;min-width:560px"><thead><tr style="background:#eff6ff"><th style="padding:6px;text-align:left">거래처</th><th style="text-align:left">품목</th><th style="text-align:right">발주</th><th style="text-align:right">입고</th><th style="text-align:right">남은</th><th style="text-align:right">발주 두름</th><th style="text-align:center">상태</th></tr></thead><tbody>';
+  var L = _bsSup(); if(!L.length) return ""; var pr = _bsPrOn(), PY = pr ? _bsPay().rows : {}, sum = {};
+  if(pr) L.forEach(function(r){ var y = PY[r.from + "\u0001" + r.k], z = sum[r.from] = sum[r.from] || { ord: 0, left: 0 }; z.ord += y.ord; z.left += y.left; });
+  var h = '<div class="card" style="margin-bottom:10px"><b>🏢 거래처별 발주 · 입고</b> <span class="mut" style="font-size:12px">— 어느 업체에 몇 미·몇 kg 을 시켰고 얼마나 들어왔는지</span><div style="overflow-x:auto;margin-top:8px"><table style="width:100%;border-collapse:collapse;font-size:13px;min-width:560px"><thead><tr style="background:#eff6ff"><th style="padding:6px;text-align:left">거래처</th><th style="text-align:left">품목</th><th style="text-align:right">발주</th><th style="text-align:right">입고</th><th style="text-align:right">남은</th><th style="text-align:right">발주 두름</th>' + (pr ? '<th style="text-align:right">🔒 발주 금액</th><th style="text-align:right">🔒 들어올 금액</th>' : '') + '<th style="text-align:center">상태</th></tr></thead><tbody>';
   var last = "";
   L.forEach(function(r){ var st = r.inq > r.order ? ['더 들어옴 ' + _bsW(r.inq - r.order), "#ea580c"] : r.inq === r.order ? ["다 들어옴", "#16a34a"] : r.inq ? ['덜 들어옴', "#2563eb"] : ["아직", "#64748b"];
-    h += '<tr style="' + (r.from !== last ? "border-top:2px solid #cbd5e1;" : "") + (r.inq > r.order ? "background:#fff7ed" : "") + '"><td style="padding:6px;font-weight:800">' + (r.from !== last ? esc(r.from) : '') + '</td><td style="padding:6px"><b>' + esc(_bsBase(r.k)) + '</b> · ' + _bsKg(r.k) + 'kg</td><td style="padding:6px;text-align:right">' + _bsW(r.order) + '</td><td style="padding:6px;text-align:right">' + _bsW(r.inq) + '</td><td style="padding:6px;text-align:right;font-weight:800;color:' + (r.left < 0 ? "#ea580c" : r.left ? "#0e7490" : "#94a3b8") + '">' + _bsW(r.left) + '</td><td style="padding:6px;text-align:right;color:#7c3aed;font-weight:700">' + _bsW(_bsDoo(r.k, r.order)) + '</td><td style="padding:6px;text-align:center"><span style="background:' + st[1] + ';color:#fff;border-radius:9px;padding:1px 8px;font-size:11.5px;font-weight:700">' + st[0] + '</span></td></tr>';
+    h += '<tr style="' + (r.from !== last ? "border-top:2px solid #cbd5e1;" : "") + (r.inq > r.order ? "background:#fff7ed" : "") + '"><td style="padding:6px;font-weight:800">' + (r.from !== last ? esc(r.from) + (pr && sum[r.from].ord ? '<div style="font-size:11.5px;color:#b45309;white-space:nowrap">발주 ' + _bsMan(sum[r.from].ord) + '</div><div style="font-size:11.5px;color:#dc2626;white-space:nowrap">들어올 것 ' + _bsMan(sum[r.from].left) + '</div>' : '') : '') + '</td><td style="padding:6px"><b>' + esc(_bsBase(r.k)) + '</b> · ' + _bsKg(r.k) + 'kg</td><td style="padding:6px;text-align:right">' + _bsW(r.order) + '</td><td style="padding:6px;text-align:right">' + _bsW(r.inq) + '</td><td style="padding:6px;text-align:right;font-weight:800;color:' + (r.left < 0 ? "#ea580c" : r.left ? "#0e7490" : "#94a3b8") + '">' + _bsW(r.left) + '</td><td style="padding:6px;text-align:right;color:#7c3aed;font-weight:700">' + _bsW(_bsDoo(r.k, r.order)) + '</td>' + (pr ? (function(y){ return '<td style="padding:6px;text-align:right;color:#b45309;font-weight:700">' + (y.ord ? _bsWon(y.ord) : "") + '</td><td style="padding:6px;text-align:right;color:#dc2626;font-weight:700">' + (y.left ? _bsWon(y.left) : "") + '</td>'; })(PY[r.from + "\u0001" + r.k]) : '') + '<td style="padding:6px;text-align:center"><span style="background:' + st[1] + ';color:#fff;border-radius:9px;padding:1px 8px;font-size:11.5px;font-weight:700">' + st[0] + '</span></td></tr>';
     last = r.from; });
   return h + '</tbody></table></div></div>';
 }
@@ -1474,6 +1530,7 @@ function bsOrdEdit(id){
   var h = '<h3 style="margin:0 0 10px">📝 ' + (id ? "발주 고치기" : "발주 넣기") + ' <span class="mut" style="font-size:12px">' + BS.cur + ' 시즌</span><button class="btn" style="background:#475569;float:right" onclick="closePopup()">닫기</button></h3><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">';
   h += F("발주일", "dt", o.dt, "date") + F("미수 (예: 27미, 24미가문)", "item", o.item ? _bsBase(o.item) : "", "text", 'list="boItems" oninput="_bsOrdItem()"');
   h += F("상자 kg (같은 미수라도 kg 다르면 따로 셈)", "kg", o.item ? _bsKg(o.item) : "", "number", 'step="0.1" inputmode="decimal" oninput="_bsOrdItem()"') + F("발주 수량 (개)", "qty", o.qty, "number", 'inputmode="numeric" oninput="_bsOrdItem()"') + '<div id="boDoo" style="margin:-4px 0 8px;font-weight:800;color:#7c3aed"></div>' + F("거래처", "from", o.from || "", "text", 'list="boFroms" placeholder="예: 대영물산"') + F("메모", "note", o.note);
+  if(_bsPrOn()) h += F("🔒 단가 (상자당 원 · 관리자만 보임)", "price", id && _bsPr("ord", id) ? _bsWon(_bsPr("ord", id)) : "", "text", 'inputmode="numeric" data-won oninput="setTimeout(_bsOrdItem,0)" placeholder="대충이라도 적어 두세요"') + '<div id="boAmt" style="align-self:end;padding-bottom:8px;font-weight:800;color:#b45309"></div>';
   h += '</div>' + _bsFromList("boFroms") + '<div id="boKey" style="margin-top:8px;font-size:13px"></div>';
   var bases = {}; items.forEach(function(k){ bases[_bsBase(k)] = 1; });
   h += '<datalist id="boItems">' + Object.keys(bases).map(function(k){ return '<option value="' + esc(k) + '">'; }).join("") + '</datalist>';
@@ -1488,6 +1545,7 @@ function _bsOrdItem(){
   var key = base ? _bsItemKey(base, kg) : "", isNew = key && !(_bsS().items || {})[key];
   if(b) b.style.display = isNew ? "" : "none";
   var q = document.getElementById("bo_qty"), dd = document.getElementById("boDoo"); if(dd) dd.innerHTML = key && q && _bsN(q.value) ? '= <b>' + _bsW(_bsDoo(key, q.value)) + '두름</b> <span style="font-weight:400;color:#64748b;font-size:12px">(수량 × 미수 ÷ 10)</span>' : '';
+  var pe = document.getElementById("bo_price"), am = document.getElementById("boAmt"); if(pe && am){ var pv = _bsN(pe.value), qv = _bsN(q && q.value); am.innerHTML = pv ? (qv ? '= ' + _bsWon(pv * qv) + '원 <span style="font-size:12px">(' + _bsMan(pv * qv) + ')</span>' : '') + (kg ? '<div style="font-weight:400;color:#64748b;font-size:12px">kg당 ' + _bsWon(pv / kg) + '원</div>' : '') : ''; }
   if(t) t.innerHTML = key ? (isNew ? '🆕 새 품목 <b>' + esc(_bsBase(key)) + (kg ? ' · ' + kg + 'kg' : '') + '</b> 로 따로 세요' : '→ <b>' + esc(_bsLbl(key)) + '</b> 에 더해요') : '';
 }
 function bsOrdSave(id){
@@ -1497,12 +1555,14 @@ function bsOrdSave(id){
   if(!kg) return toast("상자 kg 을 넣어 주세요 (같은 미수라도 kg 따라 따로 세요)", true);
   if(!_bsMi(v.item)) return toast("품목은 숫자(미수)로 시작해야 해요 (예: 27미)", true);
   if(/[.#$\[\]\/]/.test(v.item)) return toast("품목 이름에 . # $ [ ] / 는 못 써요", true);
+  var prE = _bsPrOn() ? document.getElementById("bo_price") : null, prV = prE ? _bsN(prE.value) : 0; if(prV < 0) return toast("단가를 확인해 주세요", true);
   var S = BS.ALL[BS.cur], key = id || _bsRef("ord").push().key, up = {}, newItem = !(S.items || {})[v.item];
   up["ord/" + key] = v; if(newItem) up["items/" + v.item] = { nm: g("nm"), kg: kg, order: 0, real: "" };
-  _bsRef().update(up).then(function(){ S.ord = S.ord || {}; S.ord[key] = v; if(newItem){ S.items = S.items || {}; S.items[v.item] = up["items/" + v.item]; } closePopup(); toast("발주 저장했어요 — " + _bsBase(v.item) + " · " + kg + "kg " + _bsW(v.qty) + "개"); _bsPubSync(); draw(); })
+  _bsRef().update(up).then(function(){ S.ord = S.ord || {}; S.ord[key] = v; if(newItem){ S.items = S.items || {}; S.items[v.item] = up["items/" + v.item]; } closePopup(); toast("발주 저장했어요 — " + _bsBase(v.item) + " · " + kg + "kg " + _bsW(v.qty) + "개"); _bsPubSync(); draw();
+      if(prE && prV !== _bsPr("ord", key)) _bsPrSet("ord", key, prV).then(function(){ draw(); }).catch(function(e){ toast("발주는 저장됐는데 단가 저장 실패: " + e.message, true); }); })
     .catch(function(e){ toast("저장 실패: " + e.message, true); });
 }
-function bsOrdDel(id){ var o = _bsS().ord[id]; if(!confirm(o.dt + " " + o.item + " " + _bsW(o.qty) + "개 발주를 지울까요?")) return; _bsRef("ord/" + id).remove().then(function(){ delete BS.ALL[BS.cur].ord[id]; closePopup(); toast("지웠어요"); draw(); }); }
+function bsOrdDel(id){ var o = _bsS().ord[id]; if(!confirm(o.dt + " " + o.item + " " + _bsW(o.qty) + "개 발주를 지울까요?")) return; _bsRef("ord/" + id).remove().then(function(){ delete BS.ALL[BS.cur].ord[id]; if(_bsPrOn() && ((BS.PR[BS.cur] || {}).ord || {})[id] != null) fbDb.ref("/busePrice/" + BS.cur + "/ord/" + id).remove().then(function(){ delete BS.PR[BS.cur].ord[id]; }).catch(function(){}); closePopup(); toast("지웠어요"); draw(); }); }
 
 // ════════ 📨 거래처 입고 양식 (로그인 없이 링크로) ════════
 var BS_PUB = null, BS_PUB_S = "";
@@ -1601,11 +1661,11 @@ function _bsFindRow(ws, need, spec, maxR){ for(var r = 1; r <= Math.min(maxR || 
 var BS_XH = {
   work: { thaw: ["해동일자", "해동일"], dry: ["건조일자", "건조일", "너는날"], item: ["품목"], kg: ["상자kg", "상자키로", "키로수"], nm: ["품명"], qty: ["수량"], dur: ["건조기간", "건조일수"], loc: ["작업라인(위치)", "작업라인", "작업위치", "위치"], note: ["비고", "비고(예상)"] },
   inb: { dt: ["일자", "날짜", "입고일"], item: ["품목"], kg: ["상자kg"], qty: ["가문입고수량", "입고수량", "가문입고"], from: ["거래처", "보낸곳"], note: ["비고", "내용"] },
-  items: { item: ["품목"], nm: ["품명"], kg: ["상자kg", "키로수", "키로"], order: ["총발주수량", "총발주", "발주수량"], real: ["실재고파악", "실재고"] },
+  items: { item: ["품목"], nm: ["품명"], kg: ["상자kg", "키로수", "키로"], order: ["총발주수량", "총발주", "발주수량"], real: ["실재고파악", "실재고"], price: ["발주단가", "단가", "상자당단가"] },
   zones: { nm: ["구역"], cap: ["두름가능수", "두름가능", "최대두름", "두름가능수(최대)"] }
 };
 function _bsParseWb(wb, fname){
-  var out = { work: [], inb: [], items: {}, zones: [], warn: [], season: "", sheets: [] }, it = out.items;
+  var out = { work: [], inb: [], items: {}, price: {}, hasPrice: false, zones: [], warn: [], season: "", sheets: [] }, it = out.items;
   var m = /(20\d\d)\s*년/.exec(fname || "") || /(20\d\d)/.exec(fname || ""); if(m) out.season = m[1];
   wb.worksheets.forEach(function(ws){
     var nm = ws.name, used = false;
@@ -1614,14 +1674,17 @@ function _bsParseWb(wb, fname){
     if(hi){
       var mi = hi.m, ic = mi.item; // 요약표 '품목' 칸은 '총 발주' 왼쪽에 있는 품목 칸
       var row = ws.getRow(hi.r); for(var c = mi.order; c >= 1; c--){ if(BS_XH.items.item.indexOf(_bsHk(row.getCell(c).value)) >= 0){ ic = c; break; } }
-      var nmC = null, kgC = null, rlC = null; for(var c2 = ic; c2 <= (ws.columnCount || 30); c2++){ var t = _bsHk(row.getCell(c2).value); if(nmC == null && BS_XH.items.nm.indexOf(t) >= 0) nmC = c2; if(kgC == null && BS_XH.items.kg.indexOf(t) >= 0) kgC = c2; if(rlC == null && BS_XH.items.real.indexOf(t) >= 0) rlC = c2; }
+      var nmC = null, kgC = null, rlC = null, prC = null; for(var c2 = ic; c2 <= (ws.columnCount || 30); c2++){ var t = _bsHk(row.getCell(c2).value); if(nmC == null && BS_XH.items.nm.indexOf(t) >= 0) nmC = c2; if(kgC == null && BS_XH.items.kg.indexOf(t) >= 0) kgC = c2; if(rlC == null && BS_XH.items.real.indexOf(t) >= 0) rlC = c2; if(prC == null && BS_XH.items.price.indexOf(t) >= 0) prC = c2; }
+      if(prC) out.hasPrice = true;
+      var addP = function(key, q, p){ if(!prC || !(p > 0)) return; var o = out.price[key] || (out.price[key] = { q: 0, amt: 0 }); o.q += q || 1; o.amt += (q || 1) * p; };
       for(var r = hi.r + 1; r <= ws.rowCount; r++){ var R2 = ws.getRow(r), k = _bsXs(R2.getCell(ic).value);
         if(!k || !/^\d+\s*미/.test(k)) continue;
         if(/[.#$\[\]\/]/.test(k)){ out.warn.push(nm + " " + r + "줄 품목 '" + k + "' 에 . # $ [ ] / 가 있어 뺐어요"); continue; }
-        var real = rlC ? _bsXv(R2.getCell(rlC).value) : "", kg0 = kgC ? _bsXn(R2.getCell(kgC).value) : 0, ord0 = _bsXn(R2.getCell(mi.order).value), key = k;
+        var real = rlC ? _bsXv(R2.getCell(rlC).value) : "", kg0 = kgC ? _bsXn(R2.getCell(kgC).value) : 0, ord0 = _bsXn(R2.getCell(mi.order).value), key = k, pr0 = prC ? _bsXn(R2.getCell(prC).value) : 0;
         // 같은 미수가 또 나오면: kg 같으면 발주 더하기, kg 다르면 따로 품목 (27미·8_2kg)
-        if(it[k] && (!kg0 || !it[k].kg || _bsN(it[k].kg) === kg0)){ it[k].order += ord0; continue; }
-        if(it[k]){ key = _bsBase(k) + "·" + String(kg0).replace(".", "_") + "kg"; if(it[key]){ it[key].order += ord0; continue; } }
+        if(it[k] && (!kg0 || !it[k].kg || _bsN(it[k].kg) === kg0)){ it[k].order += ord0; addP(k, ord0, pr0); continue; }
+        if(it[k]){ key = _bsBase(k) + "·" + String(kg0).replace(".", "_") + "kg"; if(it[key]){ it[key].order += ord0; addP(key, ord0, pr0); continue; } }
+        addP(key, ord0, pr0);
         it[key] = { nm: nmC ? _bsXs(R2.getCell(nmC).value) : "", kg: kg0, order: ord0, real: real === "" || real == null ? "" : _bsXn(real) }; }
       used = true;
     }
@@ -1679,6 +1742,7 @@ function bsImportPick(){
   f.click();
 }
 async function bsImportFile(file){
+  if(_bsBoss() && !BS.PR){ try { BS.PR = (await fbDb.ref("/busePrice").once("value")).val() || {}; } catch(e){ BS.PR = { __err: e.message }; } }
   showLoading("엑셀 읽는 중...");
   try {
     var EJ = await _loadExcelJS(), wb = new EJ.Workbook(); await wb.xlsx.load(await file.arrayBuffer());
@@ -1716,6 +1780,14 @@ function _bsImpSeason(P, old){
   P.inb.forEach(function(x){ v.inb[id("i")] = { dt: x.dt, item: x.item, qty: x.qty, from: x.from || "", note: x.note }; });
   return v;
 }
+// 엑셀로 바꾼 뒤 단가: 엑셀에 단가 칸이 있으면 그걸로, 없으면 지금 단가(품목 평균)를 그대로 옮겨 둠 — 관리자가 올릴 때만
+function _bsImpPrice(P, sea, old){
+  if(!_bsPrOn()) return null; var m = {};
+  if(P.hasPrice) Object.keys(P.price).forEach(function(k){ m[k] = P.price[k].amt / P.price[k].q; });
+  else if(old){ var c = BS.cur; BS.cur = sea; var K = _bsPay().item; BS.cur = c; Object.keys(K).forEach(function(k){ if(P.items[k]) m[k] = K[k].amt / K[k].q; }); }
+  Object.keys(m).forEach(function(k){ m[k] = Math.round(m[k] * 100) / 100; });
+  return { items: m };
+}
 function bsImportGo(){
   var P = window._bsImp; if(!P) return;
   var sea = document.getElementById("bimSea").value.trim();
@@ -1723,10 +1795,12 @@ function bsImportGo(){
   var old = BS.ALL[sea];
   if(old && !confirm(sea + " 시즌을 엑셀 내용으로 바꿀까요?\n(지금 내용은 백업해 둬요)")) return;
   var v = _bsImpSeason(P, old); v.mkAt = new Date().toISOString(); v.mkBy = CID || ""; v.src = "엑셀 가져오기";
+  var np = _bsImpPrice(P, sea, old), op = np && BS.PR[sea];
   showLoading("넣는 중...");
   var bk = old ? fbDb.ref("/main/BuseBak/" + sea + "_" + new Date().toISOString().replace(/[^\d]/g, "").slice(0, 14)).set(old) : Promise.resolve();
   bk.then(function(){ return fbDb.ref("/main/Buse/" + sea).set(_bsClean(v)); }).then(function(){
     hideLoading(); BS.ALL[sea] = _bsClean(v); window._bsImp = null; closePopup(); bsSeason(sea); _bsPubSync();
+    if(np) (op ? fbDb.ref("/busePrice/bak " + sea + " " + Date.now()).set(op) : Promise.resolve()).then(function(){ return fbDb.ref("/busePrice/" + sea).set(np); }).then(function(){ BS.PR[sea] = np; draw(); }).catch(function(e){ toast("단가는 못 넣었어요: " + e.message, true); });
     toast(sea + " 시즌 넣었어요 — 작업 " + P.work.length + "건 · 입고 " + P.inb.length + "줄 · 품목 " + Object.keys(P.items).length + "개" + (old ? " (예전 내용 백업함)" : ""));
   }).catch(function(e){ hideLoading(); toast("넣기 실패: " + e.message, true); });
 }
@@ -1753,7 +1827,7 @@ async function bsTemplate(){
    "③ 작업순서표 시트: 해동일자 · 건조일자(너는 날) · 품목 · 상자kg · 품명(건조 일수에 따라) · 수량 · 건조기간(13/30/45일, 0=건조 안 함) · 작업라인(위치)",
    "    → 두름 수 · 걷는 날 · 걷는 순번 · 냉장고 재고는 시스템이 계산해요 (적지 않아도 돼요)", "④ 구역 시트: 건조장 구역 이름과 두름 가능 수 (지금 시스템 구역이 미리 들어 있어요)",
    "", "■ 웹 '🐟 부세 작업' → '📤 엑셀 가져오기' 로 올리면 미리보기 후 넣어요. 이미 있는 시즌이면 엑셀 내용으로 통째로 바뀌어요(전 내용은 백업)."].forEach(function(t, i){ var c = g.getCell(i + 1, 1); c.value = t; if(i === 0) c.font = { size: 15, bold: true }; c.alignment = { wrapText: true }; });
-  mk("품목", sea + " 시즌 품목 · 발주", ["품목", "품명", "상자kg", "총 발주", "실재고"], [12, 16, 9, 11, 10], [], [], "예: 27미 | 생마소오가 | 8.8 | 3000");
+  mk("품목", sea + " 시즌 품목 · 발주", ["품목", "품명", "상자kg", "총 발주", "실재고"].concat(_bsBoss() ? ["발주 단가"] : []), [12, 16, 9, 11, 10, 11], [], [], "예: 27미 | 생마소오가 | 8.8 | 3000" + (_bsBoss() ? " | (실재고) | 상자당 단가" : ""));
   mk("현황", sea + " 시즌 원료 입고 (거래처 → 가문)", ["일자", "품목", "상자kg", "가문 입고수량", "거래처", "비고"], [13, 12, 9, 14, 18, 24], [], [1], "예: 2026-12-11 | 31미 | 8.8 | 1500 | 대영물산");
   mk("작업순서표", sea + " 시즌 건조 작업", ["해동일자", "건조일자", "품목", "상자kg", "품명", "수량", "건조기간", "작업라인(위치)", "비고"], [13, 13, 11, 8, 13, 8, 9, 15, 22], [], [1, 2], "예: 2026-12-12 | 2026-12-15 | 31미 | 8.8 | 진공용 | 600 | 13 | 마당1");
   mk("구역", "건조장 구역", ["구역", "두름 가능 수"], [16, 14], _bsZones().map(function(z){ return [z.nm, _bsN(z.cap)]; }), []);

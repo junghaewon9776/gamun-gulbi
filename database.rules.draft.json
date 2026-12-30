@@ -249,6 +249,10 @@
       ".read": true,
       ".write": "auth != null && auth.token.sys === 'gamun' && auth.token.r !== 'kid' && auth.token.r !== 'parent'"
     },
+    "busePrice": {
+      ".read": "auth != null && auth.token.sys === 'gamun' && (auth.token.r === 'super' || auth.token.r === 'admin')",
+      ".write": "auth != null && auth.token.sys === 'gamun' && (auth.token.r === 'super' || auth.token.r === 'admin')"
+    },
     "YkInfo": {
       ".read": "auth != null && auth.token.sys === 'gamun' && (auth.token.r === 'super' || auth.token.r === 'admin')",
       ".write": "auth != null && auth.token.sys === 'gamun' && (auth.token.r === 'super' || auth.token.r === 'admin')",
