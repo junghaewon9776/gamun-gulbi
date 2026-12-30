@@ -442,6 +442,7 @@ function _bsActs(r, t){
     if(!r.dry || t <= r.dry || r.hold) h += b("#0e7490", "📅 미루기", "bsDelay('" + r.id + "')");
     h += r.hold ? b("#16a34a", "🪝 널기", "bsDelay('" + r.id + "')") : (!r.dry || t < r.dry ? b("#7c3aed", "🧊 보류", "bsHold('" + r.id + "')") : "");
     if(r.dry && t >= r.dry && !r.hold) h += b("#dc2626", "🧺 걷음", "bsWalkNow('" + r.id + "')");
+    if(_bsSwapOk(r, t)) h += b("#b45309", "🔁 맞바꾸기", "bsSwap('" + r.id + "')");
   }
   return '<div style="white-space:normal;min-width:120px">' + h + b("#2563eb", "수정", "bsWorkEdit('" + r.id + "')") + '</div>';
 }
@@ -528,7 +529,7 @@ function bsWorkEdit(id){
   zl.forEach(function(nm){ var z = zones.filter(function(x){ return _bsZK(x.nm) === _bsZK(nm); })[0], on = window._bwLocs.some(function(p){ return _bsZK(p.loc) === _bsZK(nm); });
     h += '<label style="display:inline-flex;align-items:center;gap:3px;border:1px solid ' + (on ? "#0e7490" : "#cbd5e1") + ';background:' + (on ? "#ecfeff" : "#fff") + ';border-radius:14px;padding:3px 9px;cursor:pointer;font-size:12.5px"><input type="checkbox" class="bwZ" value="' + esc(nm) + '"' + (on ? " checked" : "") + ' onchange="_bsLocToggle(this,\'' + (id || "") + '\')"> ' + esc(nm) + (z ? ' <span style="color:#64748b;font-size:11px">' + _bsW(z.cap) + '</span>' : ' <span style="color:#a16207;font-size:11px">목록에 없음</span>') + '</label>'; });
   h += '</div><div id="bwSplit"></div></div>' + '<label style="font-size:13px;display:block;margin-top:10px">비고<input id="bw_note" value="' + esc(d.note || "") + '" style="width:100%;padding:7px;border:1px solid #cbd5e1;border-radius:6px;box-sizing:border-box"></label>';
-  h += '<div id="bwCalc" style="margin-top:12px"></div><div style="display:flex;justify-content:space-between;margin-top:12px">' + (id ? _bsB("#dc2626", "🗑 삭제", "bsWorkDel('" + id + "')") : "<span></span>") + '<span style="display:inline-flex;gap:6px">' + _bsB("#475569", "닫기", "closePopup()", "padding:9px 18px;font-size:14px") + _bsB("#16a34a", "💾 저장", "bsWorkSave('" + (id || "") + "')", "padding:9px 24px;font-size:14px") + '</span>' + '</div>';
+  h += '<div id="bwCalc" style="margin-top:12px"></div><div style="display:flex;justify-content:space-between;margin-top:12px">' + (id ? _bsB("#dc2626", "🗑 삭제", "bsWorkDel('" + id + "')") + (_bsSwapOk(w, _bsToday()) ? " " + _bsB("#b45309", "🔁 다른 작업과 날짜 맞바꾸기", "bsSwap('" + id + "')") : "") : "<span></span>") + '<span style="display:inline-flex;gap:6px">' + _bsB("#475569", "닫기", "closePopup()", "padding:9px 18px;font-size:14px") + _bsB("#16a34a", "💾 저장", "bsWorkSave('" + (id || "") + "')", "padding:9px 24px;font-size:14px") + '</span>' + '</div>';
   openPopup(h, 600); _bsLocUI(id || ""); _bsWorkCalc(id || "");
 }
 function _bsLocToggle(cb, id){
@@ -692,6 +693,49 @@ function bsWorkDelGo(id, shift){
   P.forEach(function(p){ var x = Object.assign({}, p.w); BS_SLOT.forEach(function(f){ if(p.slot[f] == null) delete x[f]; else x[f] = p.slot[f]; }); nw[p.id] = x; up["work/" + p.id] = x; });
   showLoading("지우는 중...");
   _bsRef().update(up).then(function(){ hideLoading(); delete W[id]; Object.keys(nw).forEach(function(k){ W[k] = nw[k]; }); closePopup(); toast(shift ? "지우고 뒤 작업 " + P.length + "건을 앞당겼어요" : "지웠어요"); draw(); })
+    .catch(function(e){ hideLoading(); toast("실패: " + e.message, true); });
+}
+
+// 🔁 두 작업의 자리(해동일·건조일 / 건조장까지) 맞바꾸기 — 품목·수량·건조 기간은 각자 그대로
+function _bsSwapOk(w, t){ return !!(w && w.thaw && w.dry && !w.hold && !w.walkA && t < _bsAdd(w.dry, _bsN(w.dur))); }
+function _bsSwapNew(a, b, zone){
+  var W = _bsS().work, F = zone ? BS_SLOT : ["thaw", "dry"], mk = function(x, y){ var o = JSON.parse(JSON.stringify(x)); F.forEach(function(f){ if(y[f] == null) delete o[f]; else o[f] = JSON.parse(JSON.stringify(y[f])); }); return o; };
+  return [mk(W[a], W[b]), mk(W[b], W[a])];
+}
+function bsSwap(id){
+  var W = _bsS().work, w = W[id], t = _bsToday(), L = _bsWork().filter(function(r){ return r.id !== id && _bsSwapOk(r, t); });
+  if(!L.length) return toast("맞바꿀 다른 작업이 없어요", true);
+  var def = (L.filter(function(r){ return r.thaw >= w.thaw; })[0] || L[L.length - 1]).id;
+  var h = '<h3 style="margin:0 0 8px">🔁 두 작업 날짜 맞바꾸기 <button class="btn" style="background:#475569;float:right" onclick="closePopup()">닫기</button></h3>';
+  h += '<div style="padding:9px 12px;background:#fff7ed;border:1px solid #fdba74;border-radius:8px;font-size:14px;margin-bottom:8px"><b>' + esc(_bsLbl(w.item)) + ' ' + _bsW(_bsQE(w)) + '개</b> · ' + _bsMS(w.thaw) + ' 해동 · ' + _bsMS(w.dry) + ' 널기 · ' + esc(_bsLocTxt(Object.assign({ doo: _bsDoo(w.item, _bsQE(w)) }, w)) || "위치 없음") + '</div>';
+  h += '<label style="font-size:14px;font-weight:700;display:block">어느 작업과 바꿀까요?<select id="bsSwB" onchange="_bsSwapChk(\'' + id + '\')" style="width:100%;margin-top:4px;padding:8px;border:2px solid #b45309;border-radius:8px;font-size:15px;box-sizing:border-box">' + L.map(function(r){ return '<option value="' + r.id + '"' + (r.id === def ? " selected" : "") + '>' + _bsMS(r.thaw) + ' 해동 · ' + _bsMS(r.dry) + ' 널기 · ' + esc(_bsLbl(r.item)) + ' ' + _bsW(r.qty) + '개' + (r.loc ? ' · ' + esc(r.loc) : '') + '</option>'; }).join("") + '</select></label>';
+  h += '<label style="font-size:14px;display:block;margin-top:8px"><input type="checkbox" id="bsSwZ" checked onchange="_bsSwapChk(\'' + id + '\')"> 건조장 자리도 같이 바꾸기</label>';
+  h += '<div id="bsSwChk" style="margin-top:10px"></div><div style="display:flex;justify-content:flex-end;gap:6px;margin-top:12px">' + _bsB("#475569", "닫기", "closePopup()", "padding:9px 18px;font-size:14px") + _bsB("#b45309", "🔁 맞바꾸기", "bsSwapGo('" + id + "')", "padding:9px 22px;font-size:14px") + '</div>';
+  openPopup(h, 620); _bsSwapChk(id);
+}
+// 바꾸면 어떻게 되나 + 새로 생기는 문제(냉장고 재고·건조장 자리)
+function _bsSwapChk(a){
+  var el = document.getElementById("bsSwChk"), b = (document.getElementById("bsSwB") || {}).value, z = (document.getElementById("bsSwZ") || {}).checked, W = _bsS().work; if(!el || !W[a] || !W[b]) return;
+  var t = _bsToday(), N = _bsSwapNew(a, b, z), oa = W[a], ob = W[b], s0 = _bsShort(), o0 = _bsOverflow(), s1, o1;
+  try { W[a] = N[0]; W[b] = N[1]; s1 = _bsShort(); o1 = _bsOverflow(); } finally { W[a] = oa; W[b] = ob; }
+  var c = function(x, y){ return x === y ? '<td style="padding:5px;color:#64748b">' + esc(x || "-") + '</td>' : '<td style="padding:5px"><span style="color:#94a3b8;text-decoration:line-through">' + esc(x || "-") + '</span><br><b style="color:#0e7490">→ ' + esc(y || "-") + '</b></td>'; };
+  var lt = function(w){ return _bsLocTxt(Object.assign({ doo: _bsDoo(w.item, _bsQE(w)) }, w)); };
+  var h = '<div style="overflow-x:auto;border:1px solid #e2e8f0;border-radius:8px"><table style="width:100%;border-collapse:collapse;font-size:13px"><tr style="background:#f1f5f9"><th style="padding:5px;text-align:left">작업</th><th style="text-align:left;padding:5px">해동</th><th style="text-align:left;padding:5px">널기</th><th style="text-align:left;padding:5px">걷기</th><th style="text-align:left;padding:5px">건조장</th></tr>';
+  [[oa, N[0]], [ob, N[1]]].forEach(function(p){ var x = p[0], y = p[1]; h += '<tr style="border-top:1px solid #e2e8f0"><td style="padding:5px;font-weight:700">' + esc(_bsLbl(x.item)) + '<br>' + _bsW(_bsQE(x)) + '개</td>' + c(_bsMS(x.thaw), _bsMS(y.thaw)) + c(_bsMS(x.dry), _bsMS(y.dry)) + c(_bsMS(_bsAdd(x.dry, _bsN(x.dur))), _bsMS(_bsAdd(y.dry, _bsN(y.dur)))) + c(lt(x), lt(y)) + '</tr>'; });
+  h += '</table></div>';
+  var bad = [];
+  if((oa.thaw && oa.thaw <= t) || (ob.thaw && ob.thaw <= t)) bad.push("이미 해동을 시작한 작업이 있어요 — 정말 바꿀지 확인하세요");
+  Object.keys(s1).forEach(function(k){ var n = s1[k].short - ((s0[k] || {}).short || 0); if(n > 0) bad.push(_bsMS(s1[k].dt) + " 해동 " + _bsLbl(s1[k].item) + " — 냉장고 재고 " + _bsW(s1[k].short) + "개 모자라요 (그날까지 안 들어와요)"); });
+  o1.zones.forEach(function(zn){ if(!zn.hard) return; var mx = function(q){ return q ? q.ranges.reduce(function(m, g){ return g.max > m.max ? g : m; }, { max: 0 }) : { max: 0 }; }, p = o0.zones.filter(function(q){ return q.nm === zn.nm; })[0], m1 = mx(zn); if(m1.max > mx(p).max || !p || zn.days > p.days) bad.push(zn.nm + " — " + _bsMS(m1.maxd) + " 자리 넘침 (" + _bsW(m1.max) + " / 최대 " + _bsW(zn.cap) + "두름)"); });
+  h += bad.length ? '<div style="margin-top:8px;padding:8px 12px;background:#fef2f2;border:1px solid #fecaca;border-radius:8px;color:#b91c1c;font-size:13.5px;font-weight:700;line-height:1.7">' + bad.map(function(x){ return '⚠️ ' + esc(x); }).join("<br>") + '</div>' : '<div style="margin-top:8px;padding:8px 12px;background:#f0fdf4;border:1px solid #86efac;border-radius:8px;color:#166534;font-size:13.5px;font-weight:700">✅ 바꿔도 새로 모자라는 원료나 넘치는 건조장이 없어요</div>';
+  el.innerHTML = h;
+}
+function bsSwapGo(a){
+  var b = (document.getElementById("bsSwB") || {}).value, z = (document.getElementById("bsSwZ") || {}).checked, W = _bsS().work; if(!W[a] || !W[b]) return;
+  var N = _bsSwapNew(a, b, z), up = {};
+  [[a, N[0]], [b, N[1]]].forEach(function(p){ (z ? BS_SLOT : ["thaw", "dry"]).forEach(function(f){ up["work/" + p[0] + "/" + f] = p[1][f] == null ? null : p[1][f]; }); });
+  showLoading("바꾸는 중...");
+  _bsRef().update(up).then(function(){ hideLoading(); W[a] = N[0]; W[b] = N[1]; closePopup(); toast("🔁 두 작업 날짜를 맞바꿨어요"); draw(); })
     .catch(function(e){ hideLoading(); toast("실패: " + e.message, true); });
 }
 
